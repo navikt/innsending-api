@@ -21,6 +21,9 @@ spring:
     default-property-inclusion: non_null
   jpa:
     open-in-view: false
+  flyway:
+    postgresql:
+      transactional-lock: false
 
 management:
   endpoint:
