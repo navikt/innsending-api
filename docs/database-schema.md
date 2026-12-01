@@ -259,5 +259,5 @@ Dokumentasjonen bygger på følgende migreringsskript, listet i kjørerekkefølg
 | `V1.42__soknad_add_avsender.sql` | Erstatter avsenderfeltene med JSON |
 | `V1.43__soknad_add_grant_user_digital_access.sql` | Legger til ønske om digital tilgang |
 | `V1.44__soknad_add_owner.sql` | Legger til nullable `owner` som JSONB uten default eller utfylling av eksisterende data |
-| `V1.45__soknad_backfill_owner.sql` | Validerer og fyller manglende `owner` fra `brukerid` for digitale visningstyper |
+| `V1.45__soknad_backfill_owner.sql` | Fyller manglende `owner` fra `brukerid` for digitale visningstyper |
 | `V1.46__soknad_owner_index.sql` | Oppretter `soknad_owner_status_idx` med `CREATE INDEX CONCURRENTLY` |

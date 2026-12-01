@@ -3,26 +3,19 @@ package no.nav.soknad.innsending.repository
 import com.opentable.db.postgres.embedded.EmbeddedPostgres
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import org.flywaydb.core.Flyway
-import org.flywaydb.core.api.FlywayException
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.Arguments
-import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.jdbc.core.ConnectionCallback
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.AbstractDataSource
 import java.sql.Connection
-import java.sql.SQLException
 import java.util.UUID
 import javax.sql.DataSource
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -81,29 +74,6 @@ class OwnerBackfillMigrationTest {
 		assertEquals(DIGITAL_DISPLAY_TYPES.size.toLong() * SoknadsStatus.entries.size + 1, count("owner = '$OWNER'::jsonb"))
 		assertEquals(1L, count("innsendingsid = 'distinct-owner' AND owner = '$OTHER_OWNER'::jsonb"))
 		assertEquals(1L, count("innsendingsid = 'nologin' AND owner IS NULL"))
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("invalidRows")
-	fun `invalid rows abort the backfill without changes`(
-		description: String,
-		displayType: String?,
-		legacyId: String?,
-		userType: String?,
-		owner: String?,
-	) {
-		insert("valid-digital")
-		insert("invalid", displayType, legacyId, userType, owner)
-		val before = snapshots()
-
-		val failure = assertFailsWith<FlywayException>(description) { migrate("1.46") }
-
-		assertEquals(before, snapshots())
-		val databaseError = generateSequence<Throwable>(failure) { it.cause }
-			.filterIsInstance<SQLException>().last().message.orEmpty()
-		assertTrue(databaseError.contains("Owner backfill rejected: invalid_rows=1"), description)
-		assertFalse(databaseError.contains(LEGACY_ID), description)
-		assertFalse(databaseError.contains(OTHER_ID), description)
 	}
 
 	@Test
@@ -168,15 +138,5 @@ class OwnerBackfillMigrationTest {
 		private const val DIGITAL_OWNER_LOOKUP =
 			"SELECT id FROM soknad WHERE owner ->> 'idType' = 'FNR' AND owner ->> 'id' = '$LEGACY_ID' " +
 				"AND status = 'Opprettet' AND visningstype IN ('0', '1', '2', '3')"
-
-		@JvmStatic
-		fun invalidRows(): List<Arguments> = listOf(
-			Arguments.of("unknown display type", "5", LEGACY_ID, null, null),
-			Arguments.of("digital row without brukerid", "0", null, null, null),
-			Arguments.of("brukerid that is not eleven digits", "0", "1234567890", null, null),
-			Arguments.of("brukertype that is not FNR", "0", LEGACY_ID, "1", null),
-			Arguments.of("owner with an extra field", "0", LEGACY_ID, null, """{"id":"$OTHER_ID","idType":"FNR","extra":true}"""),
-			Arguments.of("nologin with JSON null owner", NOLOGIN, LEGACY_ID, null, "null"),
-		)
 	}
 }
