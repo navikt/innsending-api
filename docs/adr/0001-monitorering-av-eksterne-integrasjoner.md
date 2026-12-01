@@ -17,15 +17,16 @@ Kall mot eksterne applikasjoner går gjennom `ExternalCalls.call` eller `Externa
 | `error_category` | `external_integration` |
 | `external_app` | Appnavnet i Nais, for eksempel `pdl-api` |
 | `external_operation` | For eksempel `hent-maalgrupper`. Mangler på linjer om nye forsøk når klienten ikke vet operasjonen, som i PDL-klienten |
-| `failure_type` | `connection`, `timeout`, `http_4xx`, `http_5xx` eller `unknown` |
+| `failure_type` | `connection`, `timeout`, `http_4xx`, `http_5xx`, `graphql_error` eller `unknown` |
 | `http_status` | Statuskoden, når appen svarte |
 
 Nivåene følger utfallet:
 
 - Et forsøk som skal prøves på nytt, logges som WARN med `attempt` og `max_attempts`. Klienten kaller `ExternalCalls.retrying`.
 - Et kall vi gir opp, logges som ERROR.
-- Statusene 400, 404, 409 og 422 betyr at appen svarte, men ikke hadde data. De logges som WARN med utfallet `client_error`.
-- Feilsvaret fra appen logges ikke, fordi det kan inneholde personopplysninger. Ved ukjente feil logger vi bare unntakstypene.
+- Statusene 400, 404, 409 og 422 betyr at appen svarte, men ikke hadde data. De logges som WARN med utfallet `client_error`. Det samme gjelder GraphQL-feil der alle kodene er `not_found` eller `bad_request`.
+- Et GraphQL-svar med `errors` eller uten `data` er et feilet kall. Klienten sjekker svaret inne i `ExternalCalls`, så det ikke telles som vellykket.
+- Feilsvaret fra appen logges ikke, fordi det kan inneholde personopplysninger. Ved ukjente feil og feil i avkodingen av svaret logger vi bare unntakstypene. Ved GraphQL-feil logger vi bare feilkodene, og bare når de har et fast format. Et brudd mens svaret leses, kan få typen `unknown` hvis det kommer innpakket i en avkodingsfeil.
 
 `ExternalCalls` kaster `ExternalIntegrationException`. Den som kaller, bestemmer om vi skal bruke en reserveløsning. Når unntaket når `RestExceptionHandler`, logger vi WARN. Vi svarer 503 ved utfallet `failure` og 500 ved `client_error`.
 

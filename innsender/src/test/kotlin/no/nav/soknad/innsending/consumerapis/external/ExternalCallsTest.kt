@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.fasterxml.jackson.databind.exc.InvalidFormatException
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import org.junit.jupiter.api.AfterEach
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -120,6 +122,61 @@ class ExternalCallsTest {
 		assertEquals(Level.ERROR, event.level)
 		assertFalse(event.formattedMessage.contains("hemmelig innhold"))
 		assertNull(event.throwableProxy)
+	}
+
+	@Test
+	fun `a decoding failure is not treated as a network failure and its message is not logged`() {
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.call(ExternalApp.PDL, "hent-person") {
+				throw InvalidFormatException(null, "Cannot deserialize value from String \"hemmelig innhold\"", "hemmelig innhold", Int::class.java)
+			}
+		}
+
+		assertEquals(ExternalFailureType.UNKNOWN, exception.failureType)
+		val event = appender.list.single()
+		assertEquals(Level.ERROR, event.level)
+		assertFalse(event.formattedMessage.contains("hemmelig innhold"))
+		assertNull(event.throwableProxy)
+	}
+
+	@Test
+	fun `a GraphQL server error is a failed call`() {
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.call(ExternalApp.PDL, "hent-identer") {
+				throw ExternalGraphQLErrorException(codes = listOf("server_error"), dataMissing = true)
+			}
+		}
+
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.GRAPHQL_ERROR, exception.failureType)
+		assertEquals(1, metrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR))
+		assertEquals(Level.ERROR, appender.list.single().level)
+	}
+
+	@Test
+	fun `GraphQL error codes outside the expected format are not logged`() {
+		assertThrows<ExternalIntegrationException> {
+			externalCalls.call(ExternalApp.PDL, "hent-identer") {
+				throw ExternalGraphQLErrorException(codes = listOf("server_error", "Hemmelig Innhold 123"), dataMissing = true)
+			}
+		}
+
+		val message = appender.list.single().formattedMessage
+		assertTrue(message.contains("server_error"))
+		assertTrue(message.contains("annen"))
+		assertFalse(message.contains("Hemmelig"))
+	}
+
+	@Test
+	fun `a GraphQL not_found is an expected client error`() {
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.call(ExternalApp.PDL, "hent-identer") {
+				throw ExternalGraphQLErrorException(codes = listOf("not_found"), dataMissing = true)
+			}
+		}
+
+		assertEquals(ExternalCallOutcome.CLIENT_ERROR, exception.outcome)
+		assertEquals(Level.WARN, appender.list.single().level)
 	}
 
 	@Test

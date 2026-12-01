@@ -1,5 +1,8 @@
 package no.nav.soknad.innsending.config
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.*
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
@@ -25,8 +28,12 @@ import no.nav.soknad.innsending.util.Constants.PDL_BEHANDLINGSNUMMER
 import no.nav.soknad.innsending.pdl.generated.HentIdenter
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.slf4j.LoggerFactory
 
 class PdlClientConfigTest {
 
@@ -119,6 +126,66 @@ class PdlClientConfigTest {
 	}
 
 	@Test
+	fun `a GraphQL error from PDL is counted as a failed call and the fallback is unchanged`() {
+		wireMockServer.start()
+		wireMockServer.stubFor(post(urlEqualTo("/graphql")).willReturn(okJson(graphQLErrorResponse("server_error"))))
+
+		val idents = PdlAPI(createClientConfig().graphQLClient(), externalCalls).hentPersonIdents("12345678901")
+
+		assertEquals(listOf("12345678901"), idents.map { it.ident })
+		assertEquals(
+			1,
+			externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
+		)
+		assertEquals(0, externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
+	}
+
+	@Test
+	fun `prefill continues without person data when PDL does not find the person`() {
+		wireMockServer.start()
+		wireMockServer.stubFor(post(urlEqualTo("/graphql")).willReturn(okJson(graphQLErrorResponse("not_found"))))
+
+		val result = runBlocking { PdlAPI(createClientConfig().graphQLClient(), externalCalls).getPrefillPersonInfo("12345678901") }
+
+		assertNull(result)
+		assertEquals(
+			1,
+			externalCallMetrics.callCount(ExternalApp.PDL, "hent-prefill-data", ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.GRAPHQL_ERROR)
+		)
+		assertEquals(
+			0,
+			externalCallMetrics.callCount(ExternalApp.PDL, "hent-prefill-data", ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
+		)
+	}
+
+	@Test
+	fun `a GraphQL error together with data fails prefill without logging the message from PDL`() {
+		wireMockServer.start()
+		wireMockServer.stubFor(
+			post(urlEqualTo("/graphql")).willReturn(
+				okJson("""{"data":{"hentPerson":null},"errors":[{"message":"Syntetisk feilmelding","extensions":{"code":"server_error"}}]}""")
+			)
+		)
+		val logger = LoggerFactory.getLogger(ExternalCalls::class.java) as Logger
+		val appender = ListAppender<ILoggingEvent>().apply { start() }
+		logger.addAppender(appender)
+
+		val exception = try {
+			assertThrows<ExternalIntegrationException> {
+				runBlocking { PdlAPI(createClientConfig().graphQLClient(), externalCalls).getPrefillPersonInfo("12345678901") }
+			}
+		} finally {
+			logger.detachAppender(appender)
+		}
+
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.GRAPHQL_ERROR, exception.failureType)
+		val event = appender.list.single()
+		assertTrue(event.formattedMessage.contains("server_error"))
+		assertFalse(event.formattedMessage.contains("Syntetisk feilmelding"))
+	}
+
+	@Test
 	fun `exchanges the citizen TokenX token with PDL as target`() {
 		wireMockServer.start()
 		wireMockServer.stubFor(post(urlEqualTo("/graphql")).willReturn(okJson(identerResponse())))
@@ -169,6 +236,9 @@ class PdlClientConfigTest {
 	private val userTokenSource = mockk<UserTokenSource> {
 		every { getUserToken() } returns "innbyggerens-tokenx-token"
 	}
+
+	private fun graphQLErrorResponse(code: String) =
+		"""{"data":null,"errors":[{"message":"Syntetisk feilmelding","extensions":{"code":"$code"}}]}"""
 
 	private fun identerResponse() =
 		"""{"data":{"hentIdenter":{"identer":[{"ident":"12345678901","gruppe":"FOLKEREGISTERIDENT","historisk":false}]}}}"""

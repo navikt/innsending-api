@@ -5,11 +5,14 @@ import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableExcept
 import no.nav.soknad.innsending.security.MissingUserTokenException
 import org.slf4j.LoggerFactory
 import org.slf4j.spi.LoggingEventBuilder
+import org.springframework.core.codec.DecodingException
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.stereotype.Component
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClientResponseException
 import org.springframework.web.reactive.function.client.WebClientRequestException
 import org.springframework.web.reactive.function.client.WebClientResponseException
+import reactor.netty.http.client.PrematureCloseException
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.http.HttpTimeoutException
@@ -93,6 +96,7 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 	// Meldinger fra ukjente feil, for eksempel Jackson-feil, kan inneholde verdier fra svaret. Da logger vi bare typene
 	private fun describe(exception: Throwable, classification: Classification): String = when {
 		classification.httpStatus != null -> "Status ${classification.httpStatus}"
+		exception is ExternalGraphQLErrorException -> exception.message.orEmpty()
 		classification.failureType == ExternalFailureType.UNKNOWN ->
 			exception.causeChain().joinToString(" <- ") { it.javaClass.simpleName }
 
@@ -110,8 +114,15 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 	internal companion object {
 		// Svar som betyr at forespørselen var gyldig, men at appen ikke har data for den
 		private val expectedClientErrors = setOf(400, 404, 409, 422)
+		private val expectedGraphQLErrorCodes = setOf("not_found", "bad_request")
 
 		fun classify(exception: Throwable): Classification {
+			if (exception is ExternalGraphQLErrorException) {
+				val expected = exception.codes.isNotEmpty() && exception.codes.all { it in expectedGraphQLErrorCodes }
+				val outcome = if (expected) ExternalCallOutcome.CLIENT_ERROR else ExternalCallOutcome.FAILURE
+				return Classification(outcome, ExternalFailureType.GRAPHQL_ERROR)
+			}
+
 			val status = when (exception) {
 				is RestClientResponseException -> exception.statusCode.value()
 				is WebClientResponseException -> exception.statusCode.value()
@@ -128,6 +139,10 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 
 			val chain = exception.causeChain()
 			val failureType = when {
+				// Brudd mens svaret leses kan komme innpakket i en avkodingsfeil
+				chain.any { it is PrematureCloseException } -> ExternalFailureType.CONNECTION
+				// Jackson 2-feil arver fra IOException, men er ugyldige svar og ikke nettverksfeil
+				chain.any { it.isDecodingFailure() } -> ExternalFailureType.UNKNOWN
 				chain.any { it.isTimeout() } -> ExternalFailureType.TIMEOUT
 				chain.any { it is IOException || it is ResourceAccessException || it is WebClientRequestException } ->
 					ExternalFailureType.CONNECTION
@@ -136,6 +151,10 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 			}
 			return Classification(ExternalCallOutcome.FAILURE, failureType)
 		}
+
+		private fun Throwable.isDecodingFailure() =
+			this is HttpMessageNotReadableException || this is DecodingException ||
+				javaClass.name.startsWith("com.fasterxml.jackson.") || javaClass.name.startsWith("tools.jackson.")
 
 		private fun Throwable.isTimeout() =
 			this is SocketTimeoutException || this is HttpTimeoutException || this is TimeoutException ||
