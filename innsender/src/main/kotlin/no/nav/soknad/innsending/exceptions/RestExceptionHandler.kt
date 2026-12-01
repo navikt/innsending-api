@@ -2,6 +2,8 @@ package no.nav.soknad.innsending.exceptions
 
 import com.google.cloud.storage.StorageException
 import jakarta.servlet.http.HttpServletRequest
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import no.nav.soknad.innsending.exceptions.utils.messageForLog
 import no.nav.soknad.innsending.model.RestErrorResponseDto
@@ -214,6 +216,24 @@ class RestExceptionHandler {
 				timestamp = OffsetDateTime.now(),
 				errorCode = ErrorCode.TEMPORARILY_UNAVAILABLE.code
 			), HttpStatus.SERVICE_UNAVAILABLE
+		)
+	}
+
+	// 503: en ekstern app svarte ikke som forventet. ExternalCalls har allerede logget feilen, så den logges ikke som error her
+	@ExceptionHandler
+	fun externalIntegrationException(
+		request: HttpServletRequest,
+		exception: ExternalIntegrationException
+	): ResponseEntity<RestErrorResponseDto> {
+		logger.warn("Feil ved kall til ${request.requestURI}: ${exception.message}")
+
+		val unavailable = exception.outcome == ExternalCallOutcome.FAILURE
+		return ResponseEntity(
+			RestErrorResponseDto(
+				message = if (unavailable) "Tjenesten er midlertidig utilgjengelig" else "Noe gikk galt, prøv igjen senere",
+				timestamp = OffsetDateTime.now(),
+				errorCode = if (unavailable) ErrorCode.TEMPORARILY_UNAVAILABLE.code else ErrorCode.GENERAL_ERROR.code
+			), if (unavailable) HttpStatus.SERVICE_UNAVAILABLE else HttpStatus.INTERNAL_SERVER_ERROR
 		)
 	}
 

@@ -9,6 +9,13 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import io.mockk.verify
+import io.prometheus.metrics.model.registry.PrometheusRegistry
+import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.consumerapis.pdl.PdlAPI
 import no.nav.soknad.innsending.consumerapis.token.AccessTokenProvider
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
@@ -19,6 +26,7 @@ import no.nav.soknad.innsending.pdl.generated.HentIdenter
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class PdlClientConfigTest {
 
@@ -79,12 +87,35 @@ class PdlClientConfigTest {
 			post(urlEqualTo("/graphql"))
 				.willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
 		)
-		val pdlApi = PdlAPI(createClientConfig().graphQLClient())
+		val pdlApi = PdlAPI(createClientConfig().graphQLClient(), externalCalls)
 
 		val idents = pdlApi.hentPersonIdents("12345678901")
 
 		assertEquals(listOf("12345678901"), idents.map { it.ident })
 		wireMockServer.verify(4, postRequestedFor(urlEqualTo("/graphql")))
+		assertEquals(3.0, externalCallMetrics.retryCount(ExternalApp.PDL, ExternalFailureType.CONNECTION))
+		assertEquals(
+			1,
+			externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION)
+		)
+	}
+
+	@Test
+	fun `a 503 from PDL is recorded as a failed call without retries`() {
+		wireMockServer.start()
+		wireMockServer.stubFor(post(urlEqualTo("/graphql")).willReturn(aResponse().withStatus(503)))
+
+		val exception = assertThrows<ExternalIntegrationException> {
+			runBlocking { PdlAPI(createClientConfig().graphQLClient(), externalCalls).getPrefillPersonInfo("12345678901") }
+		}
+
+		assertEquals(ExternalFailureType.HTTP_5XX, exception.failureType)
+		assertEquals(503, exception.httpStatus)
+		wireMockServer.verify(1, postRequestedFor(urlEqualTo("/graphql")))
+		assertEquals(
+			1,
+			externalCallMetrics.callCount(ExternalApp.PDL, "hent-prefill-data", ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_5XX)
+		)
 	}
 
 	@Test
@@ -92,7 +123,7 @@ class PdlClientConfigTest {
 		wireMockServer.start()
 		wireMockServer.stubFor(post(urlEqualTo("/graphql")).willReturn(okJson(identerResponse())))
 
-		PdlAPI(createClientConfig().graphQLClient()).hentPersonIdents("12345678901")
+		PdlAPI(createClientConfig().graphQLClient(), externalCalls).hentPersonIdents("12345678901")
 
 		verify(exactly = 1) { accessTokenProvider.exchangeUserToken(pdlTarget, "innbyggerens-tokenx-token") }
 		wireMockServer.verify(
@@ -107,10 +138,14 @@ class PdlClientConfigTest {
 		wireMockServer.start()
 		every { accessTokenProvider.exchangeUserToken(any(), any()) } throws TokenServiceUnavailableException("Texas svarte 503")
 
-		val idents = PdlAPI(createClientConfig().graphQLClient()).hentPersonIdents("12345678901")
+		val idents = PdlAPI(createClientConfig().graphQLClient(), externalCalls).hentPersonIdents("12345678901")
 
 		assertEquals(listOf("12345678901"), idents.map { it.ident })
 		wireMockServer.verify(0, anyRequestedFor(anyUrl()))
+		// Feilen gjelder Texas, så den skal ikke telle som en feil mot PDL
+		ExternalFailureType.entries.forEach { failureType ->
+			assertEquals(0, externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, failureType))
+		}
 	}
 
 	@Test
@@ -118,7 +153,7 @@ class PdlClientConfigTest {
 		wireMockServer.start()
 		every { userTokenSource.getUserToken() } returns null
 
-		val idents = PdlAPI(createClientConfig().graphQLClient()).hentPersonIdents("12345678901")
+		val idents = PdlAPI(createClientConfig().graphQLClient(), externalCalls).hentPersonIdents("12345678901")
 
 		assertEquals(listOf("12345678901"), idents.map { it.ident })
 		verify(exactly = 0) { accessTokenProvider.exchangeUserToken(any(), any()) }
@@ -126,6 +161,8 @@ class PdlClientConfigTest {
 	}
 
 	private val pdlTarget = "dev-fss:pdl:pdl-api"
+	private val externalCallMetrics = ExternalCallMetrics(PrometheusRegistry())
+	private val externalCalls = ExternalCalls(externalCallMetrics)
 	private val accessTokenProvider = mockk<AccessTokenProvider> {
 		every { exchangeUserToken(pdlTarget, "innbyggerens-tokenx-token") } returns "pdl-token"
 	}
@@ -138,6 +175,6 @@ class PdlClientConfigTest {
 
 	private fun createClientConfig(): PdlClientConfig {
 		val restConfig = RestConfig().apply { pdlUrl = wireMockServer.baseUrl() }
-		return PdlClientConfig(restConfig, accessTokenProvider, userTokenSource, pdlTarget)
+		return PdlClientConfig(restConfig, accessTokenProvider, userTokenSource, pdlTarget, externalCalls)
 	}
 }

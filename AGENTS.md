@@ -6,6 +6,10 @@
 
 See `README.md` for GitHub Packages authentication and local setup details.
 
+# External integrations
+
+- Wrap new or changed calls to external applications in `ExternalCalls.call` or `ExternalCalls.callSuspend`, and follow `docs/adr/0001-monitorering-av-eksterne-integrasjoner.md` for log fields, log levels, and metrics.
+
 # Documentation
 
 - Add only essential project information to `README.md`, such as setup, operation, or changes that require users to act.

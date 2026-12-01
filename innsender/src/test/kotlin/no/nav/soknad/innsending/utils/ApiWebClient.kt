@@ -715,6 +715,11 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 	}
 
 	fun getAktiviteter(aktivitetEndepunkt: AktivitetEndepunkt): ResponseEntity<List<Aktivitet>> {
+		val response = getAktiviteterResponse(aktivitetEndepunkt)
+		return ResponseEntity(response.body, response.headers, response.statusCode)
+	}
+
+	fun getAktiviteterResponse(aktivitetEndepunkt: AktivitetEndepunkt): InnsendingApiResponse<List<Aktivitet>> {
 		val dagligReise = if (aktivitetEndepunkt == AktivitetEndepunkt.dagligreise) "true" else "false"
 		val response = webTestClient.get()
 			.uri("${baseUrl}/fyllUt/v1/aktiviteter?dagligreise=${dagligReise}")
@@ -724,7 +729,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 			.exchange()
 
 		val body = parseListResponse(response, Aktivitet::class.java)
-		return ResponseEntity(body.first, response.returnResult().responseHeaders, response.returnResult().status)
+		return InnsendingApiResponse(response.returnResult().status, body, response.returnResult().responseHeaders)
 	}
 
 

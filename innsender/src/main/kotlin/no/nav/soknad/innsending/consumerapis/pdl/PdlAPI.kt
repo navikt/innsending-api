@@ -4,6 +4,8 @@ import com.expediagroup.graphql.client.spring.GraphQLWebClient
 import com.expediagroup.graphql.client.types.GraphQLClientError
 import kotlinx.coroutines.runBlocking
 import no.nav.soknad.innsending.consumerapis.HealthRequestInterface
+import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
 import no.nav.soknad.innsending.consumerapis.handleErrors
 import no.nav.soknad.innsending.consumerapis.pdl.dto.IdentDto
 import no.nav.soknad.innsending.consumerapis.pdl.dto.PersonDto
@@ -23,7 +25,8 @@ import org.springframework.stereotype.Service
 @Profile("test | dev | prod")
 @Qualifier("pdl")
 class PdlAPI(
-	private val pdlGraphQLClient: GraphQLWebClient
+	private val pdlGraphQLClient: GraphQLWebClient,
+	private val externalCalls: ExternalCalls,
 ) : PdlInterface, HealthRequestInterface {
 
 	private val logger = LoggerFactory.getLogger(javaClass)
@@ -68,11 +71,9 @@ class PdlAPI(
 
 	@Cacheable("hentPerson")
 	suspend fun hentPerson(ident: String): HentPerson.Result? {
-		val response = pdlGraphQLClient.execute(
-			HentPerson(
-				HentPerson.Variables(ident)
-			)
-		)
+		val response = externalCalls.callSuspend(ExternalApp.PDL, "hent-person") {
+			pdlGraphQLClient.execute(HentPerson(HentPerson.Variables(ident)))
+		}
 		if (response.data != null) {
 			checkForErrors(response.errors)
 			return response.data
@@ -88,7 +89,9 @@ class PdlAPI(
 		logger.info("Skal hente en preutfyllingsinfo fra PDL")
 
 		// Does not include historic data
-		val response = pdlGraphQLClient.execute(PrefillData(PrefillData.Variables(ident, false)))
+		val response = externalCalls.callSuspend(ExternalApp.PDL, "hent-prefill-data") {
+			pdlGraphQLClient.execute(PrefillData(PrefillData.Variables(ident, false)))
+		}
 
 		return if (response.data != null) {
 			checkForErrors(response.errors)
@@ -102,11 +105,9 @@ class PdlAPI(
 
 	@Cacheable("hentIdenter")
 	suspend fun hentIdenter(ident: String): HentIdenter.Result? {
-		val response = pdlGraphQLClient.execute(
-			HentIdenter(
-				HentIdenter.Variables(ident)
-			)
-		)
+		val response = externalCalls.callSuspend(ExternalApp.PDL, "hent-identer") {
+			pdlGraphQLClient.execute(HentIdenter(HentIdenter.Variables(ident)))
+		}
 		if (response.data != null) {
 			checkForErrors(response.errors)
 			logger.debug("Hentet identer")

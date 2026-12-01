@@ -2,6 +2,9 @@ package no.nav.soknad.innsending.consumerapis.arena
 
 import no.nav.soknad.innsending.api.MaalgrupperApi
 import no.nav.soknad.innsending.api.TilleggsstonaderApi
+import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.exceptions.BackendErrorException
 import no.nav.soknad.innsending.model.Aktivitet
 import no.nav.soknad.innsending.model.AktivitetEndepunkt
@@ -14,14 +17,14 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
-import org.springframework.web.client.RestClientResponseException
 import java.time.LocalDate
 
 @Component
 @Profile("test | dev | prod")
 class ArenaConsumer(
 	@Qualifier("arenaApiRestClient") private val arenaApiClient: RestClient,
-	private val subjectHandler: SubjectHandlerInterface
+	private val subjectHandler: SubjectHandlerInterface,
+	private val externalCalls: ExternalCalls,
 ) : ArenaConsumerInterface {
 
 	private val maalgruppeApi = MaalgrupperApi(arenaApiClient)
@@ -39,15 +42,11 @@ class ArenaConsumer(
 		combinedLogger.log("Henter målgrupper", userId)
 
 		val maalgrupper = try {
-			maalgruppeApi.getMaalgrupper(fromDate.toString(), toDate.toString())
-		} catch (e: RestClientResponseException) {
-			if (e.statusCode.is4xxClientError) {
-				logger.warn("[Arena] Klientfeil ved henting av målgrupper", e)
-				return emptyList()
-			} else {
-				logger.warn("[Arena] Serverfeil ved henting av målgrupper", e)
-				return emptyList()
+			externalCalls.call(ExternalApp.ARENA, "hent-maalgrupper") {
+				maalgruppeApi.getMaalgrupper(fromDate.toString(), toDate.toString())
 			}
+		} catch (e: ExternalIntegrationException) {
+			return emptyOnErrorStatus(e)
 		}
 
 		combinedLogger.log("Målgrupper hentet: ${maalgrupper.map { it.maalgruppetype } }", userId)
@@ -60,24 +59,22 @@ class ArenaConsumer(
 
 		combinedLogger.log("Henter aktiviteter", userId)
 
-		val aktiviteter = try {
-			when (aktivitetEndepunkt) {
-				AktivitetEndepunkt.aktivitet -> tilleggsstonaderApi.getAktiviteter(fromDate.toString(), toDate.toString())
-				AktivitetEndepunkt.dagligreise -> tilleggsstonaderApi.getAktiviteterDagligreise(
-					fromDate.toString(),
-					toDate.toString()
-				)
+		val (operation, hentAktiviteter) = when (aktivitetEndepunkt) {
+			AktivitetEndepunkt.aktivitet -> "hent-aktiviteter" to {
+				tilleggsstonaderApi.getAktiviteter(fromDate.toString(), toDate.toString())
+			}
 
-				else -> throw BackendErrorException("Ukjent aktivitetstype")
+			AktivitetEndepunkt.dagligreise -> "hent-aktiviteter-dagligreise" to {
+				tilleggsstonaderApi.getAktiviteterDagligreise(fromDate.toString(), toDate.toString())
 			}
-		} catch (e: RestClientResponseException) {
-			if (e.statusCode.is4xxClientError) {
-				logger.warn("[Arena] Klientfeil ved henting av aktiviteter", e)
-				return emptyList()
-			} else {
-				logger.warn("[Arena] Serverfeil ved henting av aktiviteter", e)
-				return emptyList()
-			}
+
+			else -> throw BackendErrorException("Ukjent aktivitetstype")
+		}
+
+		val aktiviteter = try {
+			externalCalls.call(ExternalApp.ARENA, operation, hentAktiviteter)
+		} catch (e: ExternalIntegrationException) {
+			return emptyOnErrorStatus(e)
 		}
 
 		val logMelding = "Aktiviteter hentet: ${aktiviteter.map {
@@ -89,6 +86,12 @@ class ArenaConsumer(
 		combinedLogger.log(logMelding, userId)
 
 		return aktiviteter
+	}
+
+	// Svarer Arena med en feilstatus, fortsetter vi uten data fra Arena, som før. Nettverksfeil og timeout går videre
+	private fun <T> emptyOnErrorStatus(exception: ExternalIntegrationException): List<T> {
+		if (exception.httpStatus == null) throw exception
+		return emptyList()
 	}
 
 }
