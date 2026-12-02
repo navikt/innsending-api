@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component
 @Component
 class ExternalCallMetrics(registry: PrometheusRegistry) {
 
-	// Ett logisk kall, inkludert nye forsøk. Labelene har bare verdier fra enumene i ExternalCallTypes og faste operasjonsnavn
 	private val calls = Histogram.builder()
 		.name("innsendingapi_external_call_seconds")
 		.help("Duration and outcome of calls to external applications, including retries")

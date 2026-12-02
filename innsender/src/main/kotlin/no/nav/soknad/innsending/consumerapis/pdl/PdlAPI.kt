@@ -82,7 +82,6 @@ class PdlAPI(
 		return try {
 			execute("hent-prefill-data", PrefillData(PrefillData.Variables(ident, false)))
 		} catch (exception: ExternalIntegrationException) {
-			// Uten data fortsetter preutfyllingen uten persondata, som før. Andre feil går videre
 			if ((exception.cause as? ExternalGraphQLErrorException)?.dataMissing == true) null else throw exception
 		}
 	}
@@ -91,7 +90,7 @@ class PdlAPI(
 	suspend fun hentIdenter(ident: String): HentIdenter.Result =
 		execute("hent-identer", HentIdenter(HentIdenter.Variables(ident)))
 
-	// Feil i GraphQL-svaret sjekkes inne i det målte kallet, så de telles som feil mot PDL og ikke som vellykkede kall
+	// Sjekkes inne i det målte kallet, så feil i GraphQL-svaret ikke telles som vellykkede kall
 	private suspend fun <T : Any> execute(operation: String, request: GraphQLClientRequest<T>): T =
 		externalCalls.callSuspend(ExternalApp.PDL, operation) {
 			val response = pdlGraphQLClient.execute(request)

@@ -88,7 +88,6 @@ class ArenaConsumer(
 		return aktiviteter
 	}
 
-	// Svarer Arena med en feilstatus, fortsetter vi uten data fra Arena, som før. Nettverksfeil og timeout går videre
 	private fun <T> emptyOnErrorStatus(exception: ExternalIntegrationException): List<T> {
 		if (exception.httpStatus == null) throw exception
 		return emptyList()

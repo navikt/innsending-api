@@ -1,6 +1,5 @@
 package no.nav.soknad.innsending.consumerapis.external
 
-// Verdiene brukes som labels i metrikker og som felter i loggen. Se docs/adr/0001-monitorering-av-eksterne-integrasjoner.md
 enum class ExternalApp(val tag: String) {
 	PDL("pdl-api"),
 	ARENA("arena-api"),
@@ -8,8 +7,6 @@ enum class ExternalApp(val tag: String) {
 
 enum class ExternalCallOutcome(val tag: String) {
 	SUCCESS("success"),
-
-	// Forventet 4xx-svar, for eksempel at personen ikke finnes. Skal ikke gi varsel
 	CLIENT_ERROR("client_error"),
 	FAILURE("failure"),
 }
@@ -36,12 +33,11 @@ class ExternalIntegrationException(
 	cause
 )
 
-// Kastes når et GraphQL-svar har errors eller mangler data. Bærer bare feilkodene, ikke meldingene, som kan inneholde personopplysninger
+// Bærer bare feilkoder i fast format, fordi meldingene fra appen kan inneholde personopplysninger
 class ExternalGraphQLErrorException(
 	codes: List<String>,
 	val dataMissing: Boolean,
 ) : RuntimeException() {
-	// Kodene kommer fra appen vi kaller. Vi beholder bare korte koder i fast format, så meldingen ikke kan bære andre verdier
 	val codes: List<String> = codes.map { if (validCode.matches(it)) it else "annen" }.distinct().take(5)
 
 	override val message: String

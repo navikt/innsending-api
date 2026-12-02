@@ -88,7 +88,7 @@ class PdlClientConfig(
 							.doBeforeRetry {
 								externalCalls.retrying(ExternalApp.PDL, it.totalRetries() + 1, maxRetries + 1, it.failure())
 							}
-							// Gir den opprinnelige feilen videre, så ExternalCalls kan klassifisere og logge den én gang
+							// ExternalCalls klassifiserer den opprinnelige feilen, ikke RetryExhaustedException
 							.onRetryExhaustedThrow { _, signal -> signal.failure() }
 					)
 			}

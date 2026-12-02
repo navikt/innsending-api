@@ -219,7 +219,7 @@ class RestExceptionHandler {
 		)
 	}
 
-	// 503: en ekstern app svarte ikke som forventet. ExternalCalls har allerede logget feilen, så den logges ikke som error her
+	// ExternalCalls har allerede logget feilen
 	@ExceptionHandler
 	fun externalIntegrationException(
 		request: HttpServletRequest,
