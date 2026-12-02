@@ -26,7 +26,7 @@ Nivåene følger utfallet:
 - Et kall vi gir opp, logges som ERROR.
 - Statusene 400, 404, 409 og 422 betyr at appen svarte, men ikke hadde data. De logges som WARN med utfallet `client_error`. Det samme gjelder GraphQL-feil der alle kodene er `not_found` eller `bad_request`.
 - Et GraphQL-svar med `errors` eller uten `data` er et feilet kall.
-- Feilsvaret fra appen logges ikke, fordi det kan inneholde personopplysninger. Ved ukjente feil og feil i avkodingen av svaret logger vi bare unntakstypene. Ved GraphQL-feil logger vi bare feilkodene.
+- Feilsvaret fra appen logges ikke, fordi det kan inneholde personopplysninger. Ved ukjente feil og decoding-feil logger vi bare unntakstypene. Ved GraphQL-feil logger vi bare feilkodene.
 
 `ExternalCalls` kaster `ExternalIntegrationException`. Den som kaller, bestemmer om vi skal bruke en reserveløsning. Når unntaket når `RestExceptionHandler`, logger vi WARN. Vi svarer 503 ved utfallet `failure` og 500 ved `client_error`.
 

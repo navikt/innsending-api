@@ -44,7 +44,7 @@ internal fun classify(exception: Throwable): ExternalFailureClassification {
 
 	val chain = exception.causeChain()
 	val failureType = when {
-		// Brudd mens svaret leses kan komme innpakket i en avkodingsfeil
+		// Brudd mens svaret leses kan komme innpakket i en decoding-feil
 		chain.any { it is PrematureCloseException } -> ExternalFailureType.CONNECTION
 		// Jackson 2-feil arver fra IOException, men er ugyldige svar og ikke nettverksfeil
 		chain.any { it.isDecodingFailure() } -> ExternalFailureType.UNKNOWN
