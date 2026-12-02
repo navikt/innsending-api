@@ -185,7 +185,7 @@ Alle tabellene har `id` som primærnøkkel. `soknad.innsendingsid` og `config.ke
 
 | Tabell | Indekser utover primærnøkkelen |
 | --- | --- |
-| `soknad` | Unik indeks på `innsendingsid`, samt vanlige indekser på `innsendingsid`, `brukerid`, `status`, `opprettetdato` og `arkiveringsstatus` |
+| `soknad` | Unik indeks på `innsendingsid`, samt vanlige indekser på `innsendingsid`, `brukerid`, `status`, `opprettetdato` og `arkiveringsstatus`. Partiell indeks `soknad_owner_status_idx` på `owner ->> 'idType'`, `owner ->> 'id'` og `status` for digitale visningstyper (`'0'` til `'3'`) |
 | `vedlegg` | `soknadsid` |
 | `fil` | `vedleggsid` |
 | `hendelse` | `innsendingsid`, `hendelsetype`, `applikasjon`, `skjemanr` og `tema` |
@@ -207,6 +207,8 @@ Statusene lagres som tekst med disse enum-navnene.
 ## Migreringer
 
 Flyway kjører utestående migreringer i numerisk versjonsrekkefølge ved oppstart. Kjørte migreringer registreres i en egen historikktabell. Legg endringer i et nytt migreringsskript fremfor å endre et som allerede er kjørt.
+
+Flyway bruker advisory-lås på sesjonsnivå (`spring.flyway.postgresql.transactional-lock: false`). [Flyway-dokumentasjonen](https://documentation.red-gate.com/fd/flyway-postgresql-transactional-lock-setting-277579114.html) sier at innstillingen skal være `false` for `CREATE INDEX CONCURRENTLY`. En migrering med `CONCURRENTLY` skal bare inneholde indeksendringen, slik at Flyway kjører den utenfor transaksjon.
 
 Dokumentasjonen bygger på følgende migreringsskript, listet i kjørerekkefølge.
 
@@ -257,3 +259,5 @@ Dokumentasjonen bygger på følgende migreringsskript, listet i kjørerekkefølg
 | `V1.42__soknad_add_avsender.sql` | Erstatter avsenderfeltene med JSON |
 | `V1.43__soknad_add_grant_user_digital_access.sql` | Legger til ønske om digital tilgang |
 | `V1.44__soknad_add_owner.sql` | Legger til nullable `owner` som JSONB uten default eller utfylling av eksisterende data |
+| `V1.45__soknad_backfill_owner.sql` | Fyller manglende `owner` fra `brukerid` for digitale visningstyper |
+| `V1.46__soknad_owner_index.sql` | Oppretter `soknad_owner_status_idx` med `CREATE INDEX CONCURRENTLY` |
