@@ -14,12 +14,14 @@ import kotlinx.coroutines.runBlocking
 import io.mockk.verify
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import no.nav.soknad.innsending.consumerapis.external.ExternalApp
-import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics
 import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
 import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
 import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
 import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
+import no.nav.soknad.innsending.consumerapis.external.externalCallCount
+import no.nav.soknad.innsending.consumerapis.external.externalRetryCount
 import no.nav.soknad.innsending.consumerapis.pdl.PdlAPI
 import no.nav.soknad.innsending.consumerapis.token.AccessTokenProvider
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
@@ -101,10 +103,10 @@ class PdlClientConfigTest {
 
 		assertEquals(listOf("12345678901"), idents.map { it.ident })
 		wireMockServer.verify(4, postRequestedFor(urlEqualTo("/graphql")))
-		assertEquals(3.0, externalCallMetrics.retryCount(ExternalApp.PDL, ExternalFailureType.CONNECTION))
+		assertEquals(3.0, prometheusRegistry.externalRetryCount(ExternalApp.PDL, ExternalFailureType.CONNECTION))
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION)
+			prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION)
 		)
 	}
 
@@ -122,7 +124,7 @@ class PdlClientConfigTest {
 		wireMockServer.verify(1, postRequestedFor(urlEqualTo("/graphql")))
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_5XX)
+			prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_5XX)
 		)
 	}
 
@@ -136,9 +138,9 @@ class PdlClientConfigTest {
 		assertEquals(listOf("12345678901"), idents.map { it.ident })
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
+			prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
 		)
-		assertEquals(0, externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
+		assertEquals(0, prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 	}
 
 	@Test
@@ -151,11 +153,11 @@ class PdlClientConfigTest {
 		assertNull(result)
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.GRAPHQL_ERROR)
+			prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.GRAPHQL_ERROR)
 		)
 		assertEquals(
 			0,
-			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
+			prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
 		)
 	}
 
@@ -212,7 +214,7 @@ class PdlClientConfigTest {
 		wireMockServer.verify(0, anyRequestedFor(anyUrl()))
 		// Feilen gjelder Texas, så den skal ikke telle som en feil mot PDL
 		ExternalFailureType.entries.forEach { failureType ->
-			assertEquals(0, externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, failureType))
+			assertEquals(0, prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, failureType))
 		}
 	}
 
@@ -229,8 +231,8 @@ class PdlClientConfigTest {
 	}
 
 	private val pdlTarget = "dev-fss:pdl:pdl-api"
-	private val externalCallMetrics = ExternalCallMetrics(PrometheusRegistry())
-	private val externalCalls = ExternalCalls(externalCallMetrics)
+	private val prometheusRegistry = PrometheusRegistry()
+	private val externalCalls = ExternalCalls(ExternalCallMetrics(prometheusRegistry))
 	private val accessTokenProvider = mockk<AccessTokenProvider> {
 		every { exchangeUserToken(pdlTarget, "innbyggerens-tokenx-token") } returns "pdl-token"
 	}

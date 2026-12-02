@@ -27,8 +27,8 @@ import java.nio.charset.StandardCharsets
 
 class ExternalCallsTest {
 
-	private val metrics = ExternalCallMetrics(PrometheusRegistry())
-	private val externalCalls = ExternalCalls(metrics)
+	private val registry = PrometheusRegistry()
+	private val externalCalls = ExternalCalls(ExternalCallMetrics(registry))
 	private val logger = LoggerFactory.getLogger(ExternalCalls::class.java) as Logger
 	private val appender = ListAppender<ILoggingEvent>()
 
@@ -48,7 +48,7 @@ class ExternalCallsTest {
 		val result = externalCalls.call(ExternalOperation.ARENA_HENT_MAALGRUPPER) { "svar" }
 
 		assertEquals("svar", result)
-		assertEquals(1, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 		assertEquals(emptyList<ILoggingEvent>(), appender.list)
 	}
 
@@ -62,7 +62,7 @@ class ExternalCallsTest {
 
 		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
 		assertEquals(ExternalFailureType.CONNECTION, exception.failureType)
-		assertEquals(1, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION))
 
 		val event = appender.list.single()
 		assertEquals(Level.ERROR, event.level)
@@ -149,7 +149,7 @@ class ExternalCallsTest {
 
 		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
 		assertEquals(ExternalFailureType.GRAPHQL_ERROR, exception.failureType)
-		assertEquals(1, metrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR))
 		assertEquals(Level.ERROR, appender.list.single().level)
 	}
 
@@ -191,8 +191,8 @@ class ExternalCallsTest {
 		}
 
 		assertEquals(ExternalCallOutcome.CLIENT_ERROR, exception.outcome)
-		assertEquals(1, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.HTTP_4XX))
-		assertEquals(0, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_4XX))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.HTTP_4XX))
+		assertEquals(0, registry.externalCallCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_4XX))
 		assertEquals(Level.WARN, appender.list.single().level)
 	}
 
@@ -206,7 +206,7 @@ class ExternalCallsTest {
 
 		assertSame(tokenFailure, exception)
 		ExternalFailureType.entries.forEach {
-			assertEquals(0, metrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, it))
+			assertEquals(0, registry.externalCallCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, it))
 		}
 		assertEquals(emptyList<ILoggingEvent>(), appender.list)
 	}
@@ -215,7 +215,7 @@ class ExternalCallsTest {
 	fun `a retry is logged as warning and counted`() {
 		externalCalls.retrying(ExternalApp.PDL, 1, 4, SocketException("Connection reset by peer"))
 
-		assertEquals(1.0, metrics.retryCount(ExternalApp.PDL, ExternalFailureType.CONNECTION))
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.PDL, ExternalFailureType.CONNECTION))
 		val event = appender.list.single()
 		assertEquals(Level.WARN, event.level)
 		assertEquals(1L, event.fields()["attempt"])

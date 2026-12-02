@@ -9,16 +9,16 @@ import org.springframework.stereotype.Component
 class ExternalCallMetrics(registry: PrometheusRegistry) {
 
 	private val calls = Histogram.builder()
-		.name("innsendingapi_external_call_seconds")
+		.name(CALLS)
 		.help("Duration and outcome of calls to external applications, including retries")
 		.classicUpperBounds(0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0)
-		.labelNames("external_app", "operation", "outcome", "failure_type")
+		.labelNames(LABEL_APP, LABEL_OPERATION, LABEL_OUTCOME, LABEL_FAILURE_TYPE)
 		.register(registry)
 
 	private val retries = Counter.builder()
-		.name("innsendingapi_external_call_retries_total")
+		.name(RETRIES)
 		.help("Attempts against external applications that failed and were retried")
-		.labelNames("external_app", "failure_type")
+		.labelNames(LABEL_APP, LABEL_FAILURE_TYPE)
 		.register(registry)
 
 	// Seriene starter på 0, så increase() også teller den første feilen etter oppstart
@@ -43,16 +43,15 @@ class ExternalCallMetrics(registry: PrometheusRegistry) {
 	fun incRetry(app: ExternalApp, failureType: ExternalFailureType) =
 		retries.labelValues(app.tag, failureType.tag).inc()
 
-	// Brukes i tester
-	fun callCount(operation: ExternalOperation, outcome: ExternalCallOutcome, failureType: ExternalFailureType): Long =
-		calls.collect().dataPoints
-			.firstOrNull {
-				it.labels.get("external_app") == operation.app.tag && it.labels.get("operation") == operation.tag &&
-					it.labels.get("outcome") == outcome.tag && it.labels.get("failure_type") == failureType.tag
-			}
-			?.count ?: 0
+	companion object {
+		const val CALLS = "innsendingapi_external_call_seconds"
 
-	// Brukes i tester
-	fun retryCount(app: ExternalApp, failureType: ExternalFailureType): Double =
-		retries.labelValues(app.tag, failureType.tag).get()
+		// client_java legger til _total når counteren eksponeres
+		const val RETRIES = "innsendingapi_external_call_retries"
+
+		const val LABEL_APP = "external_app"
+		const val LABEL_OPERATION = "operation"
+		const val LABEL_OUTCOME = "outcome"
+		const val LABEL_FAILURE_TYPE = "failure_type"
+	}
 }

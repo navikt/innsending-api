@@ -3,6 +3,13 @@ package no.nav.soknad.innsending.consumerapis.external
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import io.prometheus.metrics.model.snapshots.CounterSnapshot
 import io.prometheus.metrics.model.snapshots.HistogramSnapshot
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics.Companion.CALLS
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics.Companion.LABEL_APP
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics.Companion.LABEL_FAILURE_TYPE
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics.Companion.LABEL_OPERATION
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics.Companion.LABEL_OUTCOME
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics.Companion.RETRIES
+import no.nav.soknad.innsending.utils.snapshot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -21,11 +28,10 @@ class ExternalCallMetricsTest {
 
 	@Test
 	fun `every operation and outcome is exposed with zero calls before the first call`() {
-		val calls = registry.scrape().filterIsInstance<HistogramSnapshot>()
-			.single { it.metadata.name == "innsendingapi_external_call_seconds" }
+		val calls = registry.snapshot<HistogramSnapshot>(CALLS)
 
 		val labels = calls.dataPoints.map {
-			listOf(it.labels.get("external_app"), it.labels.get("operation"), it.labels.get("outcome"), it.labels.get("failure_type"))
+			listOf(LABEL_APP, LABEL_OPERATION, LABEL_OUTCOME, LABEL_FAILURE_TYPE).map { label -> it.labels.get(label) }
 		}
 		assertEquals(ExternalOperation.entries.size * possibleOutcomes.size, labels.size)
 		assertTrue(listOf("pdl-api", "hent-identer", "failure", "connection") in labels)
@@ -35,8 +41,7 @@ class ExternalCallMetricsTest {
 
 	@Test
 	fun `every app and failure type is exposed with zero retries before the first retry`() {
-		val retries = registry.scrape().filterIsInstance<CounterSnapshot>()
-			.single { it.metadata.name == "innsendingapi_external_call_retries" }
+		val retries = registry.snapshot<CounterSnapshot>(RETRIES)
 
 		assertEquals(ExternalApp.entries.size * (ExternalFailureType.entries.size - 1), retries.dataPoints.size)
 		assertTrue(retries.dataPoints.all { it.value == 0.0 })
