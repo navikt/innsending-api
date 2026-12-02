@@ -5,6 +5,15 @@ enum class ExternalApp(val tag: String) {
 	ARENA("arena-api"),
 }
 
+enum class ExternalOperation(val app: ExternalApp, val tag: String) {
+	PDL_HENT_PERSON(ExternalApp.PDL, "hent-person"),
+	PDL_HENT_IDENTER(ExternalApp.PDL, "hent-identer"),
+	PDL_HENT_PREFILL_DATA(ExternalApp.PDL, "hent-prefill-data"),
+	ARENA_HENT_MAALGRUPPER(ExternalApp.ARENA, "hent-maalgrupper"),
+	ARENA_HENT_AKTIVITETER(ExternalApp.ARENA, "hent-aktiviteter"),
+	ARENA_HENT_AKTIVITETER_DAGLIGREISE(ExternalApp.ARENA, "hent-aktiviteter-dagligreise"),
+}
+
 enum class ExternalCallOutcome(val tag: String) {
 	SUCCESS("success"),
 	CLIENT_ERROR("client_error"),
@@ -22,14 +31,13 @@ enum class ExternalFailureType(val tag: String) {
 }
 
 class ExternalIntegrationException(
-	val app: ExternalApp,
-	val operation: String,
+	val operation: ExternalOperation,
 	val outcome: ExternalCallOutcome,
 	val failureType: ExternalFailureType,
 	val httpStatus: Int?,
 	cause: Throwable?,
 ) : RuntimeException(
-	"Kall til ${app.tag} feilet: $operation (${failureType.tag}${httpStatus?.let { ", $it" } ?: ""})",
+	"Kall til ${operation.app.tag} feilet: ${operation.tag} (${failureType.tag}${httpStatus?.let { ", $it" } ?: ""})",
 	cause
 )
 

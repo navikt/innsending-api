@@ -2,7 +2,7 @@ package no.nav.soknad.innsending.consumerapis.arena
 
 import no.nav.soknad.innsending.api.MaalgrupperApi
 import no.nav.soknad.innsending.api.TilleggsstonaderApi
-import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
 import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.exceptions.BackendErrorException
@@ -42,7 +42,7 @@ class ArenaConsumer(
 		combinedLogger.log("Henter målgrupper", userId)
 
 		val maalgrupper = try {
-			externalCalls.call(ExternalApp.ARENA, "hent-maalgrupper") {
+			externalCalls.call(ExternalOperation.ARENA_HENT_MAALGRUPPER) {
 				maalgruppeApi.getMaalgrupper(fromDate.toString(), toDate.toString())
 			}
 		} catch (e: ExternalIntegrationException) {
@@ -60,11 +60,11 @@ class ArenaConsumer(
 		combinedLogger.log("Henter aktiviteter", userId)
 
 		val (operation, hentAktiviteter) = when (aktivitetEndepunkt) {
-			AktivitetEndepunkt.aktivitet -> "hent-aktiviteter" to {
+			AktivitetEndepunkt.aktivitet -> ExternalOperation.ARENA_HENT_AKTIVITETER to {
 				tilleggsstonaderApi.getAktiviteter(fromDate.toString(), toDate.toString())
 			}
 
-			AktivitetEndepunkt.dagligreise -> "hent-aktiviteter-dagligreise" to {
+			AktivitetEndepunkt.dagligreise -> ExternalOperation.ARENA_HENT_AKTIVITETER_DAGLIGREISE to {
 				tilleggsstonaderApi.getAktiviteterDagligreise(fromDate.toString(), toDate.toString())
 			}
 
@@ -72,7 +72,7 @@ class ArenaConsumer(
 		}
 
 		val aktiviteter = try {
-			externalCalls.call(ExternalApp.ARENA, operation, hentAktiviteter)
+			externalCalls.call(operation, hentAktiviteter)
 		} catch (e: ExternalIntegrationException) {
 			return emptyOnErrorStatus(e)
 		}

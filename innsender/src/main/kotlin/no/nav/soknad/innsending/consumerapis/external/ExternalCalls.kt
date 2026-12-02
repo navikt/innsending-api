@@ -14,25 +14,25 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 
 	private val logger = LoggerFactory.getLogger(javaClass)
 
-	fun <T> call(app: ExternalApp, operation: String, block: () -> T): T {
+	fun <T> call(operation: ExternalOperation, block: () -> T): T {
 		val start = System.nanoTime()
 		val result = try {
 			block()
 		} catch (exception: Exception) {
-			throw failed(app, operation, start, exception)
+			throw failed(operation, start, exception)
 		}
-		metrics.observeCall(app, operation, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE, secondsSince(start))
+		metrics.observeCall(operation, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE, secondsSince(start))
 		return result
 	}
 
-	suspend fun <T> callSuspend(app: ExternalApp, operation: String, block: suspend () -> T): T {
+	suspend fun <T> callSuspend(operation: ExternalOperation, block: suspend () -> T): T {
 		val start = System.nanoTime()
 		val result = try {
 			block()
 		} catch (exception: Exception) {
-			throw failed(app, operation, start, exception)
+			throw failed(operation, start, exception)
 		}
-		metrics.observeCall(app, operation, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE, secondsSince(start))
+		metrics.observeCall(operation, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE, secondsSince(start))
 		return result
 	}
 
@@ -50,35 +50,35 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 			)
 	}
 
-	private fun failed(app: ExternalApp, operation: String, start: Long, exception: Exception): Exception {
+	private fun failed(operation: ExternalOperation, start: Long, exception: Exception): Exception {
 		// Tokenfeil gjelder Texas og ikke appen vi kaller. Tokenklientene logger dem
 		if (exception is ExternalIntegrationException || exception is CancellationException ||
 			exception is TokenServiceUnavailableException || exception is MissingUserTokenException
 		) return exception
 
 		val classification = classify(exception)
-		metrics.observeCall(app, operation, classification.outcome, classification.failureType, secondsSince(start))
+		metrics.observeCall(operation, classification.outcome, classification.failureType, secondsSince(start))
 
 		val event = if (classification.outcome == ExternalCallOutcome.FAILURE) logger.atError() else logger.atWarn()
 		event
-			.withIntegrationFields(app, operation, classification)
-			.log("Kall til ${app.tag} feilet: $operation. ${describe(exception, classification)}")
+			.withIntegrationFields(operation.app, operation, classification)
+			.log("Kall til ${operation.app.tag} feilet: ${operation.tag}. ${describe(exception, classification)}")
 
 		// Feilsvar fra HTTP-klientene inneholder svaret fra appen vi kaller, som kan ha personopplysninger
 		val cause = if (classification.httpStatus == null) exception else null
 		return ExternalIntegrationException(
-			app, operation, classification.outcome, classification.failureType, classification.httpStatus, cause
+			operation, classification.outcome, classification.failureType, classification.httpStatus, cause
 		)
 	}
 
 	private fun LoggingEventBuilder.withIntegrationFields(
 		app: ExternalApp,
-		operation: String?,
+		operation: ExternalOperation?,
 		classification: ExternalFailureClassification,
 	): LoggingEventBuilder = this
 		.addKeyValue("error_category", "external_integration")
 		.addKeyValue("external_app", app.tag)
-		.apply { if (operation != null) addKeyValue("external_operation", operation) }
+		.apply { if (operation != null) addKeyValue("external_operation", operation.tag) }
 		.addKeyValue("failure_type", classification.failureType.tag)
 		.apply { classification.httpStatus?.let { addKeyValue("http_status", it) } }
 

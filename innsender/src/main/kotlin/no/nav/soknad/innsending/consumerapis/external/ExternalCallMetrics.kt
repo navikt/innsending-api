@@ -21,22 +21,33 @@ class ExternalCallMetrics(registry: PrometheusRegistry) {
 		.labelNames("external_app", "failure_type")
 		.register(registry)
 
+	// Seriene starter på 0, så increase() også teller den første feilen etter oppstart
+	init {
+		ExternalOperation.entries.forEach { operation ->
+			possibleOutcomes.forEach { (outcome, failureType) ->
+				calls.initLabelValues(operation.app.tag, operation.tag, outcome.tag, failureType.tag)
+			}
+		}
+		ExternalApp.entries.forEach { app ->
+			(ExternalFailureType.entries - ExternalFailureType.NONE).forEach { retries.initLabelValues(app.tag, it.tag) }
+		}
+	}
+
 	fun observeCall(
-		app: ExternalApp,
-		operation: String,
+		operation: ExternalOperation,
 		outcome: ExternalCallOutcome,
 		failureType: ExternalFailureType,
 		seconds: Double,
-	) = calls.labelValues(app.tag, operation, outcome.tag, failureType.tag).observe(seconds)
+	) = calls.labelValues(operation.app.tag, operation.tag, outcome.tag, failureType.tag).observe(seconds)
 
 	fun incRetry(app: ExternalApp, failureType: ExternalFailureType) =
 		retries.labelValues(app.tag, failureType.tag).inc()
 
 	// Brukes i tester
-	fun callCount(app: ExternalApp, operation: String, outcome: ExternalCallOutcome, failureType: ExternalFailureType): Long =
+	fun callCount(operation: ExternalOperation, outcome: ExternalCallOutcome, failureType: ExternalFailureType): Long =
 		calls.collect().dataPoints
 			.firstOrNull {
-				it.labels.get("external_app") == app.tag && it.labels.get("operation") == operation &&
+				it.labels.get("external_app") == operation.app.tag && it.labels.get("operation") == operation.tag &&
 					it.labels.get("outcome") == outcome.tag && it.labels.get("failure_type") == failureType.tag
 			}
 			?.count ?: 0

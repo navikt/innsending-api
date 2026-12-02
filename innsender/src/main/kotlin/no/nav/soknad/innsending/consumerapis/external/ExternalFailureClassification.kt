@@ -19,6 +19,12 @@ internal data class ExternalFailureClassification(
 private val expectedClientErrors = setOf(400, 404, 409, 422)
 private val expectedGraphQLErrorCodes = setOf("not_found", "bad_request")
 
+// Alle kombinasjoner classify og et vellykket kall kan gi. ExternalCallMetrics initialiserer disse med 0
+internal val possibleOutcomes: List<Pair<ExternalCallOutcome, ExternalFailureType>> =
+	listOf(ExternalCallOutcome.SUCCESS to ExternalFailureType.NONE) +
+		(ExternalFailureType.entries - ExternalFailureType.NONE).map { ExternalCallOutcome.FAILURE to it } +
+		listOf(ExternalFailureType.HTTP_4XX, ExternalFailureType.GRAPHQL_ERROR).map { ExternalCallOutcome.CLIENT_ERROR to it }
+
 internal fun classify(exception: Throwable): ExternalFailureClassification {
 	if (exception is ExternalGraphQLErrorException) {
 		val expected = exception.codes.isNotEmpty() && exception.codes.all { it in expectedGraphQLErrorCodes }

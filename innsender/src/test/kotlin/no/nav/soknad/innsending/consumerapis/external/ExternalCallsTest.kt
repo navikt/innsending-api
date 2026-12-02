@@ -45,24 +45,24 @@ class ExternalCallsTest {
 
 	@Test
 	fun `a successful call is counted and not logged`() {
-		val result = externalCalls.call(ExternalApp.ARENA, "hent-maalgrupper") { "svar" }
+		val result = externalCalls.call(ExternalOperation.ARENA_HENT_MAALGRUPPER) { "svar" }
 
 		assertEquals("svar", result)
-		assertEquals(1, metrics.callCount(ExternalApp.ARENA, "hent-maalgrupper", ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
+		assertEquals(1, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 		assertEquals(emptyList<ILoggingEvent>(), appender.list)
 	}
 
 	@Test
 	fun `a connection reset is logged once as error with the integration fields`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.ARENA, "hent-maalgrupper") {
+			externalCalls.call(ExternalOperation.ARENA_HENT_MAALGRUPPER) {
 				throw ResourceAccessException("I/O error on GET request", SocketException("Connection reset"))
 			}
 		}
 
 		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
 		assertEquals(ExternalFailureType.CONNECTION, exception.failureType)
-		assertEquals(1, metrics.callCount(ExternalApp.ARENA, "hent-maalgrupper", ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION))
+		assertEquals(1, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION))
 
 		val event = appender.list.single()
 		assertEquals(Level.ERROR, event.level)
@@ -80,7 +80,7 @@ class ExternalCallsTest {
 	@Test
 	fun `a timeout is classified as timeout`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.PDL, "hent-identer") {
+			externalCalls.call(ExternalOperation.PDL_HENT_IDENTER) {
 				throw ResourceAccessException("I/O error on POST request", SocketTimeoutException("Read timed out"))
 			}
 		}
@@ -91,7 +91,7 @@ class ExternalCallsTest {
 	@Test
 	fun `a 503 is logged as error without the response body`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.ARENA, "hent-aktiviteter") {
+			externalCalls.call(ExternalOperation.ARENA_HENT_AKTIVITETER) {
 				throw HttpServerErrorException.create(
 					org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", HttpHeaders.EMPTY,
 					"hemmelig innhold".toByteArray(), StandardCharsets.UTF_8
@@ -112,7 +112,7 @@ class ExternalCallsTest {
 	@Test
 	fun `an unknown failure is logged with exception types only`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.PDL, "hent-person") {
+			externalCalls.call(ExternalOperation.PDL_HENT_PERSON) {
 				throw IllegalStateException("Kunne ikke lese verdien hemmelig innhold")
 			}
 		}
@@ -127,7 +127,7 @@ class ExternalCallsTest {
 	@Test
 	fun `a decoding failure is not treated as a network failure and its message is not logged`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.PDL, "hent-person") {
+			externalCalls.call(ExternalOperation.PDL_HENT_PERSON) {
 				throw InvalidFormatException(null, "Cannot deserialize value from String \"hemmelig innhold\"", "hemmelig innhold", Int::class.java)
 			}
 		}
@@ -142,21 +142,21 @@ class ExternalCallsTest {
 	@Test
 	fun `a GraphQL server error is a failed call`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.PDL, "hent-identer") {
+			externalCalls.call(ExternalOperation.PDL_HENT_IDENTER) {
 				throw ExternalGraphQLErrorException(codes = listOf("server_error"), dataMissing = true)
 			}
 		}
 
 		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
 		assertEquals(ExternalFailureType.GRAPHQL_ERROR, exception.failureType)
-		assertEquals(1, metrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR))
+		assertEquals(1, metrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR))
 		assertEquals(Level.ERROR, appender.list.single().level)
 	}
 
 	@Test
 	fun `GraphQL error codes outside the expected format are not logged`() {
 		assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.PDL, "hent-identer") {
+			externalCalls.call(ExternalOperation.PDL_HENT_IDENTER) {
 				throw ExternalGraphQLErrorException(codes = listOf("server_error", "Hemmelig Innhold 123"), dataMissing = true)
 			}
 		}
@@ -170,7 +170,7 @@ class ExternalCallsTest {
 	@Test
 	fun `a GraphQL not_found is an expected client error`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.PDL, "hent-identer") {
+			externalCalls.call(ExternalOperation.PDL_HENT_IDENTER) {
 				throw ExternalGraphQLErrorException(codes = listOf("not_found"), dataMissing = true)
 			}
 		}
@@ -182,7 +182,7 @@ class ExternalCallsTest {
 	@Test
 	fun `an expected client error is logged as warning and not counted as failure`() {
 		val exception = assertThrows<ExternalIntegrationException> {
-			externalCalls.call(ExternalApp.ARENA, "hent-maalgrupper") {
+			externalCalls.call(ExternalOperation.ARENA_HENT_MAALGRUPPER) {
 				throw HttpClientErrorException.create(
 					org.springframework.http.HttpStatus.BAD_REQUEST, "Bad Request", HttpHeaders.EMPTY,
 					"hemmelig innhold".toByteArray(), StandardCharsets.UTF_8
@@ -191,8 +191,8 @@ class ExternalCallsTest {
 		}
 
 		assertEquals(ExternalCallOutcome.CLIENT_ERROR, exception.outcome)
-		assertEquals(1, metrics.callCount(ExternalApp.ARENA, "hent-maalgrupper", ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.HTTP_4XX))
-		assertEquals(0, metrics.callCount(ExternalApp.ARENA, "hent-maalgrupper", ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_4XX))
+		assertEquals(1, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.HTTP_4XX))
+		assertEquals(0, metrics.callCount(ExternalOperation.ARENA_HENT_MAALGRUPPER, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_4XX))
 		assertEquals(Level.WARN, appender.list.single().level)
 	}
 
@@ -201,12 +201,12 @@ class ExternalCallsTest {
 		val tokenFailure = TokenServiceUnavailableException("Texas svarte 503")
 
 		val exception = assertThrows<TokenServiceUnavailableException> {
-			externalCalls.call(ExternalApp.PDL, "hent-identer") { throw tokenFailure }
+			externalCalls.call(ExternalOperation.PDL_HENT_IDENTER) { throw tokenFailure }
 		}
 
 		assertSame(tokenFailure, exception)
 		ExternalFailureType.entries.forEach {
-			assertEquals(0, metrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, it))
+			assertEquals(0, metrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, it))
 		}
 		assertEquals(emptyList<ILoggingEvent>(), appender.list)
 	}

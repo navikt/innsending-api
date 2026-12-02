@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import io.mockk.verify
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics
 import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
 import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
@@ -103,7 +104,7 @@ class PdlClientConfigTest {
 		assertEquals(3.0, externalCallMetrics.retryCount(ExternalApp.PDL, ExternalFailureType.CONNECTION))
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION)
+			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION)
 		)
 	}
 
@@ -121,7 +122,7 @@ class PdlClientConfigTest {
 		wireMockServer.verify(1, postRequestedFor(urlEqualTo("/graphql")))
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalApp.PDL, "hent-prefill-data", ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_5XX)
+			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_5XX)
 		)
 	}
 
@@ -135,9 +136,9 @@ class PdlClientConfigTest {
 		assertEquals(listOf("12345678901"), idents.map { it.ident })
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
+			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
 		)
-		assertEquals(0, externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
+		assertEquals(0, externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 	}
 
 	@Test
@@ -150,11 +151,11 @@ class PdlClientConfigTest {
 		assertNull(result)
 		assertEquals(
 			1,
-			externalCallMetrics.callCount(ExternalApp.PDL, "hent-prefill-data", ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.GRAPHQL_ERROR)
+			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.CLIENT_ERROR, ExternalFailureType.GRAPHQL_ERROR)
 		)
 		assertEquals(
 			0,
-			externalCallMetrics.callCount(ExternalApp.PDL, "hent-prefill-data", ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
+			externalCallMetrics.callCount(ExternalOperation.PDL_HENT_PREFILL_DATA, ExternalCallOutcome.FAILURE, ExternalFailureType.GRAPHQL_ERROR)
 		)
 	}
 
@@ -211,7 +212,7 @@ class PdlClientConfigTest {
 		wireMockServer.verify(0, anyRequestedFor(anyUrl()))
 		// Feilen gjelder Texas, så den skal ikke telle som en feil mot PDL
 		ExternalFailureType.entries.forEach { failureType ->
-			assertEquals(0, externalCallMetrics.callCount(ExternalApp.PDL, "hent-identer", ExternalCallOutcome.FAILURE, failureType))
+			assertEquals(0, externalCallMetrics.callCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, failureType))
 		}
 	}
 

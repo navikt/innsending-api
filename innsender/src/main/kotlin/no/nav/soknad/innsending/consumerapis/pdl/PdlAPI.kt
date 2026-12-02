@@ -4,7 +4,7 @@ import com.expediagroup.graphql.client.spring.GraphQLWebClient
 import com.expediagroup.graphql.client.types.GraphQLClientRequest
 import kotlinx.coroutines.runBlocking
 import no.nav.soknad.innsending.consumerapis.HealthRequestInterface
-import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
 import no.nav.soknad.innsending.consumerapis.external.ExternalGraphQLErrorException
 import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
@@ -71,7 +71,7 @@ class PdlAPI(
 
 	@Cacheable("hentPerson")
 	suspend fun hentPerson(ident: String): HentPerson.Result =
-		execute("hent-person", HentPerson(HentPerson.Variables(ident)))
+		execute(ExternalOperation.PDL_HENT_PERSON, HentPerson(HentPerson.Variables(ident)))
 
 	@Timed(operation = InnsenderOperation.PDL_HENT_PREFILL_PERSON)
 	@Cacheable("getPrefillPersonInfo")
@@ -80,7 +80,7 @@ class PdlAPI(
 
 		// Does not include historic data
 		return try {
-			execute("hent-prefill-data", PrefillData(PrefillData.Variables(ident, false)))
+			execute(ExternalOperation.PDL_HENT_PREFILL_DATA, PrefillData(PrefillData.Variables(ident, false)))
 		} catch (exception: ExternalIntegrationException) {
 			if ((exception.cause as? ExternalGraphQLErrorException)?.dataMissing == true) null else throw exception
 		}
@@ -88,11 +88,11 @@ class PdlAPI(
 
 	@Cacheable("hentIdenter")
 	suspend fun hentIdenter(ident: String): HentIdenter.Result =
-		execute("hent-identer", HentIdenter(HentIdenter.Variables(ident)))
+		execute(ExternalOperation.PDL_HENT_IDENTER, HentIdenter(HentIdenter.Variables(ident)))
 
 	// Sjekkes inne i det målte kallet, så feil i GraphQL-svaret ikke telles som vellykkede kall
-	private suspend fun <T : Any> execute(operation: String, request: GraphQLClientRequest<T>): T =
-		externalCalls.callSuspend(ExternalApp.PDL, operation) {
+	private suspend fun <T : Any> execute(operation: ExternalOperation, request: GraphQLClientRequest<T>): T =
+		externalCalls.callSuspend(operation) {
 			val response = pdlGraphQLClient.execute(request)
 			val data = response.data
 			val errors = response.errors.orEmpty()
