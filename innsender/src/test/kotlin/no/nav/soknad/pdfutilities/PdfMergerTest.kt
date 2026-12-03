@@ -17,10 +17,10 @@ class PdfMergerTest {
 	@Disabled
 	fun `test pdf merge manuelt`() {
 		val pdfFiler = mutableListOf<ByteArray>()
-		val antallFiler = 2
-		for (i in 0 until antallFiler) {
-			pdfFiler.add(Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"))
-		}
+
+		pdfFiler.add(Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"))
+		pdfFiler.add(Hjelpemetoder.getBytesFromFile("/mellomstor.pdf"))
+		pdfFiler.add(Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"))
 
 		val mergedPdf = pdfMerger.mergePdfer(pdfFiler)
 

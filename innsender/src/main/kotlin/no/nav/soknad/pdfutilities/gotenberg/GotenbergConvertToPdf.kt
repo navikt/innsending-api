@@ -81,7 +81,7 @@ class GotenbergConvertToPdf(
 		val pageProperties: PageProperties = PageProperties.Builder().build()
 		val multipartBody = MultipartBodyBuilder().run {
 			docs.forEachIndexed { index, doc ->
-				part("files", ByteArrayMultipartFile("merge-${index}-${UUID.randomUUID()}.pdf", doc).resource)
+				part("files", ByteArrayMultipartFile("${index}-merge-${UUID.randomUUID()}.pdf", doc).resource)
 			}
 			build()
 		}
