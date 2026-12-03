@@ -6,6 +6,12 @@
 
 See `README.md` for GitHub Packages authentication and local setup details.
 
+# Architecture decision records
+
+Read the ADR before changing code in the area it covers.
+
+- `docs/adr/0001-monitorering-av-eksterne-integrasjoner.md`: read when adding or changing calls to external applications, or when changing their logging, metrics, retries, or error handling.
+
 # Documentation
 
 - Add only essential project information to `README.md`, such as setup, operation, or changes that require users to act.

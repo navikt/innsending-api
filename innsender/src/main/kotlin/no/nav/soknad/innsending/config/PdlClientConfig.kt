@@ -5,8 +5,9 @@ import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutException
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
+import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
 import no.nav.soknad.innsending.consumerapis.token.AccessTokenProvider
-import no.nav.soknad.innsending.exceptions.utils.messageForLog
 import no.nav.soknad.innsending.security.UserTokenSource
 import no.nav.soknad.innsending.security.requireUserToken
 import no.nav.soknad.innsending.util.Constants
@@ -35,6 +36,7 @@ class PdlClientConfig(
 	private val accessTokenProvider: AccessTokenProvider,
 	private val userTokenSource: UserTokenSource,
 	@Value("\${texas.target.pdl}") private val pdlTarget: String,
+	private val externalCalls: ExternalCalls,
 ) {
 	private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -84,11 +86,11 @@ class PdlClientConfig(
 									(throwable.cause is IOException || throwable.cause is ReadTimeoutException)
 							}
 							.doBeforeRetry {
-								logger.info(
-									"Retrying PDL request after transport failure (attempt ${it.totalRetries() + 1}/${maxRetries}), error: ${it.failure().messageForLog}"
-								)
+								externalCalls.retrying(ExternalApp.PDL, it.totalRetries() + 1, maxRetries + 1, it.failure())
 							}
-					).doOnError { error -> logger.error("Error in call to PDL - ${error.messageForLog}", error) }
+							// ExternalCalls klassifiserer den opprinnelige feilen, ikke RetryExhaustedException
+							.onRetryExhaustedThrow { _, signal -> signal.failure() }
+					)
 			}
 	)
 
