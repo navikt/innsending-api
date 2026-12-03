@@ -412,6 +412,24 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		return ResponseEntity(body.first, response.returnResult().responseHeaders, response.returnResult().status)
 	}
 
+	fun createEttersendingsOppgaveError(
+		opprettEttersendingsOppgave: EksternEttersendingsOppgave,
+		token: String? = TokenGenerator(mockOAuth2Server).lagAzureM2MToken(),
+	): ResponseEntity<RestErrorResponseDto> {
+		val response = webTestClient.post()
+			.uri("${baseUrl}/ekstern/v1/oppgaver")
+			.headers { httpHeaders ->
+				if (token != null) {
+					httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
+				}
+			}
+			.bodyValue(opprettEttersendingsOppgave)
+			.exchange()
+
+		val body = readBody(response, DokumentSoknadDto::class.java)
+		return ResponseEntity(body.second, response.returnResult().responseHeaders, response.returnResult().status)
+	}
+
 
 	fun oppgaveHentSoknaderForSkjemanr(
 		skjemanr: String,
@@ -430,6 +448,26 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 
 		val body = parseListResponse(response, DokumentSoknadDto::class.java)
 		return ResponseEntity(body.first, response.returnResult().responseHeaders, response.returnResult().status)
+	}
+
+	fun oppgaveHentSoknaderForSkjemanrError(
+		skjemanr: String,
+		brukerId: String,
+		soknadstyper: List<SoknadType>? = null,
+		token: String? = TokenGenerator(mockOAuth2Server).lagAzureM2MToken(),
+	): ResponseEntity<RestErrorResponseDto> {
+		val response = webTestClient.method(HttpMethod.GET)
+			.uri("${baseUrl}/ekstern/v1/oppgaver")
+			.headers { httpHeaders ->
+				if (token != null) {
+					httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
+				}
+			}
+			.bodyValue(BrukerSoknadRequest(brukerId = brukerId, skjemanr = skjemanr, soknadstyper = soknadstyper))
+			.exchange()
+
+		val body = readBody(response, DokumentSoknadDto::class.java)
+		return ResponseEntity(body.second, response.returnResult().responseHeaders, response.returnResult().status)
 	}
 
 	fun eksternOppgaveSlett(innsendingsId: String): ResponseEntity<BodyStatusResponseDto> {
