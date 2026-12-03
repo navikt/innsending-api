@@ -5,12 +5,28 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Disabled
+import java.io.File
 
 class PdfMergerTest {
 
 	private val pdfMerger: PdfMergerInterface = GotenbergTestConverters.pdfMerger
 
 	private val antallSider = AntallSider()
+
+	@Test
+	@Disabled
+	fun `test pdf merge manuelt`() {
+		val pdfFiler = mutableListOf<ByteArray>()
+		val antallFiler = 2
+		for (i in 0 until antallFiler) {
+			pdfFiler.add(Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"))
+		}
+
+		val mergedPdf = pdfMerger.mergePdfer(pdfFiler)
+
+		File("ny merged.pdf").writeBytes(mergedPdf)
+
+	}
 
 	@Test
 	fun `sjekk at pdf filer blir merget`() {
