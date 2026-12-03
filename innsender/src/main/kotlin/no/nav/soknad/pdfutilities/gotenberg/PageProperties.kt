@@ -98,17 +98,17 @@ class PageProperties(builder: Builder) {
 
 	fun all(): Map<String, String> =
 		mapOf(
-			"paperWidth" to paperWidth.toString(),
+			"paperWidth" to paperWidth.toString(), //bytte ut med paperSize?
 			"paperHeight" to paperHeight.toString(),
-			"marginTop" to marginTop.toString(),
-			"marginBottom" to marginBottom.toString(),
-			"marginLeft" to marginLeft.toString(),
-			"marginRight" to marginRight.toString(),
-			"preferCssPageSize" to isPreferCssPageSize.toString(),
-			"printBackground" to isPrintBackground.toString(),
 			"landscape" to isLandscape.toString(),
-			"scale" to scale.toString(),
-			"nativePageRanges" to nativePageRanges,
+			"marginTop" to marginTop.toString(), //ubrukt chromium
+			"marginBottom" to marginBottom.toString(), //ubrukt chromium
+			"marginLeft" to marginLeft.toString(), //ubrukt chromium
+			"marginRight" to marginRight.toString(), //ubrukt chromium
+			"preferCssPageSize" to isPreferCssPageSize.toString(), //ubrukt chromium
+			"printBackground" to isPrintBackground.toString(), //ubrukt chromium
+			"scale" to scale.toString(), //ubrukt
+			"nativePageRanges" to nativePageRanges, //ubrukt
 			"pdfa" to pdfFormat.format,
 			"pdfua" to pdfUniversalAccess.toString(),
 		)

@@ -27,7 +27,7 @@ class GotenbergConvertToPdf(
 	companion object GotenbergConsts {
 		private const val LIBRE_OFFICE_ROUTE = "/forms/libreoffice/convert"
 		private const val HTML_ROUTE = "/forms/chromium/convert/html"
-		private const val PDF_MERGE_ROUTE = "/forms/pdfengines/merge"
+		private const val PDF_MERGE_ROUTE = "/forms/pdf/merge"
 		private const val GOTENBERG_TRACE_HEADER = "gotenberg-trace"
 
 		private const val mergeWithPdfa = false
@@ -42,9 +42,15 @@ class GotenbergConvertToPdf(
 		fileContent: ByteArray,
 	): ByteArray {
 		val pageProperties: PageProperties = PageProperties.Builder().build()
+		val newProperties = mapOf(
+			"paperSize" to "A4",
+			"nativePdfa" to "PDF/A-2b",
+			"nativePdfua" to "PDF/UA-1"
+		)
+
 		val multipartBody = MultipartBodyBuilder().run {
 			part("files", ByteArrayMultipartFile(fileName, fileContent).resource)
-			pageProperties.all().forEach{ part(it.key, it.value) }
+			newProperties.forEach{ part(it.key, it.value) }
 			build()
 		}
 
@@ -74,10 +80,9 @@ class GotenbergConvertToPdf(
 	override fun mergePdfs(fileName: String, docs: List<ByteArray>): ByteArray {
 		val pageProperties: PageProperties = PageProperties.Builder().build()
 		val multipartBody = MultipartBodyBuilder().run {
-			docs.forEach {
-				part("files", ByteArrayMultipartFile("merge-"+ UUID.randomUUID().toString()+".pdf", it).resource)
+			docs.forEachIndexed { index, doc ->
+				part("files", ByteArrayMultipartFile("merge-${index}-${UUID.randomUUID()}.pdf", doc).resource)
 			}
-			filter_pdfa_and_or_ua(pageProperties.all()).forEach { part(it.key, it.value) }
 			build()
 		}
 
