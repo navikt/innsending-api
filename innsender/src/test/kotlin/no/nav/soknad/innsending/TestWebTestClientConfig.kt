@@ -17,7 +17,6 @@ class TestWebTestClientConfig(
 	fun webTestClient(): WebTestClient =
 		WebTestClient.bindToServer()
 			.baseUrl("http://localhost:$port")
-			// Standard 5 s er for kort for første kall mot /v3/api-docs når Surefire kjører flere JVM-er parallelt
 			.responseTimeout(Duration.ofSeconds(30))
 			.codecs { it.defaultCodecs().maxInMemorySize(restConfig.maxFileSize * 1024 * 1024) }
 			.build()
