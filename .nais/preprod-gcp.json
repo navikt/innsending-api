@@ -51,7 +51,7 @@
 			{
 				"name": "azure-token-generator",
 				"namespace": "nais",
-				"roles": ["nologin-access"]
+				"roles": ["nologin-access", "oppgave-access"]
 			},
 			{
 				"name": "sykepengesoknad-backend",
@@ -59,12 +59,14 @@
 			},
 			{
 				"name": "bidrag-dokument-forsendelse",
-				"namespace": "bidrag"
+				"namespace": "bidrag",
+				"roles": ["oppgave-access"]
 			},
 			{
 				"name": "bidrag-dokument-arkiv",
 				"namespace": "bidrag",
-				"cluster": "dev-fss"
+				"cluster": "dev-fss",
+				"roles": ["oppgave-access"]
 			}
 		]
 	},
