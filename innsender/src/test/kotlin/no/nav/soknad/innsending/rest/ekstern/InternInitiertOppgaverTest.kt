@@ -10,6 +10,7 @@ import no.nav.soknad.arkivering.soknadsmottaker.model.SoknadRef
 import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.consumerapis.pdl.PdlInterface
 import no.nav.soknad.innsending.consumerapis.pdl.dto.IdentDto
+import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.repository.SoknadRepository
 import no.nav.soknad.innsending.repository.VedleggRepository
@@ -74,7 +75,7 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 	@ParameterizedTest(name = "source owner present: {0}")
 	@ValueSource(booleans = [true, false])
 	fun `Azure task uses explicit user when another user has a newer application`(ownerPresent: Boolean) {
-		val brukerId = "10987654321"
+		val brukerId = secondSyntheticPersonId
 		val skjemanr = "NAV 55-00.60"
 		val sourceOwner = if (ownerPresent) ApplicationOwner.person(testpersonid) else null
 		val pdl = AopTestUtils.getUltimateTargetObject<PdlInterface>(pdlInterface)
@@ -134,7 +135,7 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 
 	@Test
 	fun `happy case create task`() {
-		val brukerId = "12345678901"
+		val brukerId = testpersonid
 		val vedlegg = listOf("W1", "W2")
 		val skjemanr = "NAV 55-00.60"
 		val soknadDto = opprettSoknad(brukerId, vedlegg, skjemanr)
@@ -152,7 +153,7 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 	@Test
 	fun `happy case also creates oppgave  notification`() {
 		// Given
-		val brukerId = "12345678901"
+		val brukerId = testpersonid
 		val vedlegg = listOf("W1", "W2")
 		val skjemanr = "NAV 55-00.60"
 
@@ -172,7 +173,7 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 	@Test
 	fun `happy case also creates utkast notification`() {
 		// Given
-		val brukerId = "12345678901"
+		val brukerId = testpersonid
 		val vedlegg = listOf("W1", "W2")
 		val skjemanr = "NAV 55-00.60"
 
@@ -191,7 +192,7 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 
 	@Test
 	fun `happy case delete application`() {
-		val brukerId = "12345678901"
+		val brukerId = testpersonid
 		val vedlegg = listOf("W1", "W2")
 		val skjemanr = "NAV 55-00.60"
 		val soknadDto = opprettSoknad(brukerId, vedlegg, skjemanr)
@@ -208,7 +209,7 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 
 	@Test
 	fun `Not found delete application`() {
-		val brukerId = "12345678901"
+		val brukerId = testpersonid
 		val vedlegg = listOf("W1", "W2")
 		val skjemanr = "NAV 55-00.60"
 		val soknadDto = opprettSoknad(brukerId, vedlegg, skjemanr)
@@ -222,8 +223,8 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 
 	@Test
 	fun `happy case hent soknader`() {
-		val brukerId = "12345678901"
-		val brukerId2 = "12121212121"
+		val brukerId = testpersonid
+		val brukerId2 = secondSyntheticPersonId
 		val vedlegg = listOf("W1", "W2")
 		val skjemanr = "NAV 55-00.60"
 		val skjemanr2 = "NAV 04-02.01"
@@ -245,28 +246,70 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 		assertEquals(brukerId, list?.get(0)?.brukerId)
 	}
 
-	private fun opprettSoknad(brukerId: String, vedlegg: List<String>, skjemanr: String, brukernotifikasjonstype: BrukernotifikasjonsType? = null): DokumentSoknadDto {
-		val vedleggsListe = mutableListOf<InnsendtVedleggDto>()
-		vedlegg.forEach { vedleggsListe.add(InnsendtVedleggDto(vedleggsnr = it, tittel = "Tittel"+it, url = null)) }
-		val oppgave = EksternEttersendingsOppgave(
-			brukerId = brukerId,
-			skjemanr = skjemanr,
-			sprak = "nb_NO",
-			tema = "BID",
-			tittel = "Avtale om barnebidrag",
-			brukernotifikasjonstype = brukernotifikasjonstype,
-			koblesTilEksisterendeSoknad = false,
-			vedleggsListe = vedleggsListe
-		)
+	@Test
+	fun `create trims whitespace around person identity`() {
+		val response = api.createEttersendingsOppgave(taskRequest(" $testpersonid "))
 
-		val response = api.createEttersendingsOppgave(oppgave )
+		assertEquals(HttpStatus.CREATED, response.statusCode)
+		assertEquals(testpersonid, response.body?.brukerId)
+	}
+
+	@Test
+	fun `lookup trims whitespace around person identity`() {
+		val skjemanr = "NAV 55-00.60"
+		val created = opprettSoknad(testpersonid, listOf("W1"), skjemanr)
+
+		val response = api.oppgaveHentSoknaderForSkjemanr(skjemanr, " $testpersonid ", null, null)
+
+		assertEquals(HttpStatus.OK, response.statusCode)
+		assertEquals(listOf(created.innsendingsId), response.body?.map { it.innsendingsId })
+	}
+
+	@Test
+	fun `create rejects invalid person identity with HTTP 400 without notification`() {
+		val response = api.createEttersendingsOppgaveError(taskRequest("12345678901"))
+
+		assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+		assertEquals(ErrorCode.ILLEGAL_ARGUMENT.code, response.body?.errorCode)
+		verify(exactly = 0) { notificationPublisher.opprettBrukernotifikasjon(any()) }
+	}
+
+	@Test
+	fun `lookup rejects invalid person identity with HTTP 400`() {
+		val response = api.oppgaveHentSoknaderForSkjemanrError("NAV 55-00.60", "12345678901")
+
+		assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+		assertEquals(ErrorCode.ILLEGAL_ARGUMENT.code, response.body?.errorCode)
+	}
+
+	private fun taskRequest(
+		brukerId: String,
+		vedlegg: List<String> = listOf("W1"),
+		skjemanr: String = "NAV 55-00.60",
+		brukernotifikasjonstype: BrukernotifikasjonsType? = null,
+	) = EksternEttersendingsOppgave(
+		brukerId = brukerId,
+		skjemanr = skjemanr,
+		sprak = "nb_NO",
+		tema = "BID",
+		tittel = "Avtale om barnebidrag",
+		brukernotifikasjonstype = brukernotifikasjonstype,
+		koblesTilEksisterendeSoknad = false,
+		vedleggsListe = vedlegg.map { InnsendtVedleggDto(vedleggsnr = it, tittel = "Tittel$it", url = null) },
+	)
+
+	private fun opprettSoknad(brukerId: String, vedlegg: List<String>, skjemanr: String, brukernotifikasjonstype: BrukernotifikasjonsType? = null): DokumentSoknadDto {
+		val response = api.createEttersendingsOppgave(taskRequest(brukerId, vedlegg, skjemanr, brukernotifikasjonstype))
 
 		assertNotNull(response)
 		assertEquals(HttpStatus.CREATED, response.statusCode)
 		val opprettetSoknaddto = response.body
 		assertEquals(true, opprettetSoknaddto?.erNavOpprettet)
 		return response.body!!
+	}
 
+	private companion object {
+		const val secondSyntheticPersonId = "15869050110"
 	}
 
 

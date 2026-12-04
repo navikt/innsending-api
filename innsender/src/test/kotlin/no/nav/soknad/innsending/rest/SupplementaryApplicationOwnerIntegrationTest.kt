@@ -17,6 +17,7 @@ import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
 import no.nav.soknad.innsending.repository.domain.models.SoknadDbData
+import no.nav.soknad.innsending.util.testpersonid
 import no.nav.soknad.innsending.utils.ApiWebClient
 import no.nav.soknad.innsending.utils.ApplicationTestRepository
 import no.nav.soknad.innsending.utils.TokenGenerator
@@ -60,6 +61,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 	private val receiverTarget: MottakerAPITest
 		get() = AopTestUtils.getUltimateTargetObject(soknadsmottaker)
 	private val otherPerson = "10987654321"
+	private val navTaskPerson = testpersonid
 	private val formNumber = "NAV 55-00.60"
 
 	@BeforeEach
@@ -143,7 +145,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 
 	@Test
 	fun `only no-login originals results in a standalone Nav task`() {
-		val ignored = historicalApplication(viewType = VisningsType.nologin)
+		val ignored = historicalApplication(userId = navTaskPerson, viewType = VisningsType.nologin)
 		stubArchive(
 			archiveRecord(ignored.innsendingsid, channel = "NAV_NO_UINNLOGGET"),
 			archiveRecord(UUID.randomUUID().toString(), channel = "NAV_NO_UINNLOGGET", daysAgo = 2),
@@ -154,7 +156,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 		assertEquals(HttpStatus.CREATED, response.statusCode)
 		val created = assertNotNull(response.body).also(::trackCreated)
 		assertNavApplication(created, assertNotNull(created.innsendingsId))
-		assertOwner(created, ApplicationOwner.person(TokenGenerator.subject))
+		assertOwner(created, ApplicationOwner.person(navTaskPerson))
 	}
 
 	private fun historicalApplication(
@@ -177,7 +179,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 	}
 
 	private fun navRequest() = EksternEttersendingsOppgave(
-		brukerId = TokenGenerator.subject,
+		brukerId = navTaskPerson,
 		skjemanr = formNumber,
 		sprak = "nb_NO",
 		tema = "BID",
@@ -195,20 +197,20 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 	}
 
 	private fun assertNavApplication(created: DokumentSoknadDto, originalId: String) {
-		val response = api.oppgaveHentSoknaderForSkjemanr(formNumber, TokenGenerator.subject, null, null)
+		val response = api.oppgaveHentSoknaderForSkjemanr(formNumber, navTaskPerson, null, null)
 		assertEquals(HttpStatus.OK, response.statusCode)
 		val fetched = assertNotNull(response.body).single { it.innsendingsId == created.innsendingsId }
 		assertEquals(originalId, fetched.ettersendingsId)
-		assertEquals(TokenGenerator.subject, fetched.brukerId)
+		assertEquals(navTaskPerson, fetched.brukerId)
 		assertEquals(true, fetched.erNavOpprettet)
-		assertNotification(created, originalId)
+		assertNotification(created, originalId, expectedPersonId = navTaskPerson)
 	}
 
-	private fun assertNotification(created: DokumentSoknadDto, originalId: String) {
+	private fun assertNotification(created: DokumentSoknadDto, originalId: String, expectedPersonId: String = TokenGenerator.subject) {
 		val id = assertNotNull(created.innsendingsId)
 		val notification = notificationTarget.awaitNotification(id)
 		assertEquals(originalId, notification.soknadRef.groupId)
-		assertEquals(TokenGenerator.subject, notification.soknadRef.personId, "Release one must retain the legacy notification recipient")
+		assertEquals(expectedPersonId, notification.soknadRef.personId, "Release one must retain the legacy notification recipient")
 		verify(exactly = 1) { notificationTarget.opprettBrukernotifikasjon(match { it.soknadRef.innsendingId == id }) }
 		verify(exactly = 0) { receiverTarget.sendInnSoknad(match { it.innsendingsId == id }, any(), any(), any(), any()) }
 	}
