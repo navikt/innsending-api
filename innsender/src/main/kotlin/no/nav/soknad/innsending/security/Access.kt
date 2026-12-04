@@ -23,7 +23,7 @@ object Access {
 	/** Azure-token med nøyaktig `scp=admin-access defaultaccess`. Rekkefølge og ekstra scope gir ikke admin, som i dag. */
 	const val AZURE_ADMIN = "AZURE_ADMIN"
 
-	/** Azure-token der `roles` inneholder `nologin-access`. */
+	/** Azure maskin-til-maskin-token (`idtyp=app`, uten `scp`) der `roles` inneholder `nologin-access`. */
 	const val AZURE_NOLOGIN = "AZURE_NOLOGIN"
 
 	/** Azure maskin-til-maskin-token (`idtyp=app`, uten `scp`) der `roles` inneholder `oppgave-access`. */
@@ -44,7 +44,7 @@ object Access {
 		TokenIssuer.AZURE -> buildSet {
 			add(AZURE)
 			if (hasClaim(claims, "scp", ADMIN_SCP)) add(AZURE_ADMIN)
-			if (hasClaim(claims, "roles", NOLOGIN_ROLE)) add(AZURE_NOLOGIN)
+			if (isAzureAppToken(claims) && hasClaim(claims, "roles", NOLOGIN_ROLE)) add(AZURE_NOLOGIN)
 			if (isAzureAppToken(claims) && hasClaim(claims, "roles", OPPGAVE_ROLE)) add(AZURE_OPPGAVE)
 		}
 	}
@@ -81,7 +81,7 @@ annotation class RequiresAzure
 @PreAuthorize("hasAuthority('" + Access.AZURE_ADMIN + "')")
 annotation class RequiresAzureAdmin
 
-/** Azure-token med rollen nologin-access. */
+/** Azure maskin-til-maskin-token med rollen nologin-access. */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 @PreAuthorize("hasAuthority('" + Access.AZURE_NOLOGIN + "')")

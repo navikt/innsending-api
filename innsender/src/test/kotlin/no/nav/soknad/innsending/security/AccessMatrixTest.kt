@@ -161,6 +161,9 @@ class AccessMatrixTest : ApplicationTest() {
 		TestToken("Azure OBO scp=defaultaccess", true, setOf(AccessPolicy.AZURE)) {
 			tokens.lagAzureOBOTokenWithScp(scp = "defaultaccess", navIdent = "Z123456")
 		},
+		TestToken("Azure OBO roles=nologin-access", true, setOf(AccessPolicy.AZURE)) {
+			tokens.lagAzureOBOTokenWithScp(scp = "defaultaccess", navIdent = "Z123456", roles = listOf("nologin-access"))
+		},
 		TestToken("Azure OBO roles=oppgave-access", true, setOf(AccessPolicy.AZURE)) {
 			tokens.lagAzureOBOTokenWithScp(scp = "defaultaccess", navIdent = "Z123456", roles = listOf("oppgave-access"))
 		},
