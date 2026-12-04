@@ -37,7 +37,7 @@ class InternInitiertOppgaver(
 		eksternEttersendingsOppgave: EksternEttersendingsOppgave,
 		navCallId: String?): ResponseEntity<DokumentSoknadDto> {
 
-		val brukerId = eksternEttersendingsOppgave.brukerId
+		val brukerId = eksternEttersendingsOppgave.brukerId.trim()
 		personIdentValidator.requireValid(brukerId)
 		val applikasjon = subjectHandler.getClientId()
 
@@ -117,7 +117,7 @@ class InternInitiertOppgaver(
 
 	override fun oppgaveHentSoknaderForSkjemanr( brukerSoknadRequest: BrukerSoknadRequest, navCallId: String?)
 	: ResponseEntity<List<DokumentSoknadDto>> {
-		val brukerId = brukerSoknadRequest.brukerId
+		val brukerId = brukerSoknadRequest.brukerId.trim()
 		personIdentValidator.requireValid(brukerId)
 		val skjemanr = brukerSoknadRequest.skjemanr
 		val applikasjon = subjectHandler.getClientId()
