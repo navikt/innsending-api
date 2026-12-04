@@ -24,10 +24,10 @@ class PersonIdentValidatorTest {
 	@Test
 	fun `accepts valid national identity numbers and D-numbers in both prod and dev`() {
 		val validIdents = listOf(
-			ident("15", "06", "99", "500", "32"), // FNR 15.06.1899
-			ident("29", "02", "96", "500", "37"), // FNR leap day 29.02.1896
-			ident("29", "02", "00", "500", "88"), // FNR leap day 29.02.2000
-			ident("55", "06", "99", "500", "26"), // D-number 15.06.1899
+			ident("15", "06", "99", "500", "32"), // FNR 15.06.99
+			ident("29", "02", "96", "500", "37"), // FNR leap day 29.02.96
+			ident("29", "02", "00", "500", "88"), // FNR leap day 29.02.00
+			ident("55", "06", "99", "500", "26"), // D-number 15.06.99
 		)
 
 		validIdents.forEach { candidate ->
@@ -95,7 +95,7 @@ class PersonIdentValidatorTest {
 			"15069950024",     // k1 remainder 10, outside the 2032 range 0-3
 			"31049950058",     // 31 April (valid mod11, invalid calendar date)
 			"30029650086",     // 30 February (valid mod11, invalid calendar date)
-			"29029550016",     // 29 February 1895 (non-leap year, valid mod11)
+			"29029550016",     // 29 February 95 (non-leap year, valid mod11)
 			"31849050055",     // 31 April with +80 synthetic month (valid mod11, invalid date)
 			"15219050000",     // NPID month 21 (valid mod11, unsupported)
 			"00019950026",     // day 00

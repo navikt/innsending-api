@@ -414,14 +414,12 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 
 	fun createEttersendingsOppgaveError(
 		opprettEttersendingsOppgave: EksternEttersendingsOppgave,
-		token: String? = TokenGenerator(mockOAuth2Server).lagAzureM2MToken(),
 	): ResponseEntity<RestErrorResponseDto> {
+		val token = TokenGenerator(mockOAuth2Server).lagAzureM2MToken()
 		val response = webTestClient.post()
 			.uri("${baseUrl}/ekstern/v1/oppgaver")
 			.headers { httpHeaders ->
-				if (token != null) {
-					httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
-				}
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
 			}
 			.bodyValue(opprettEttersendingsOppgave)
 			.exchange()
@@ -453,17 +451,14 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 	fun oppgaveHentSoknaderForSkjemanrError(
 		skjemanr: String,
 		brukerId: String,
-		soknadstyper: List<SoknadType>? = null,
-		token: String? = TokenGenerator(mockOAuth2Server).lagAzureM2MToken(),
 	): ResponseEntity<RestErrorResponseDto> {
+		val token = TokenGenerator(mockOAuth2Server).lagAzureM2MToken()
 		val response = webTestClient.method(HttpMethod.GET)
 			.uri("${baseUrl}/ekstern/v1/oppgaver")
 			.headers { httpHeaders ->
-				if (token != null) {
-					httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
-				}
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
 			}
-			.bodyValue(BrukerSoknadRequest(brukerId = brukerId, skjemanr = skjemanr, soknadstyper = soknadstyper))
+			.bodyValue(BrukerSoknadRequest(brukerId = brukerId, skjemanr = skjemanr))
 			.exchange()
 
 		val body = readBody(response, DokumentSoknadDto::class.java)
