@@ -26,9 +26,14 @@ object Access {
 	/** Azure-token der `roles` inneholder `nologin-access`. */
 	const val AZURE_NOLOGIN = "AZURE_NOLOGIN"
 
+	/** Azure maskin-til-maskin-token (`idtyp=app`, uten `scp`) der `roles` inneholder `oppgave-access`. */
+	const val AZURE_OPPGAVE = "AZURE_OPPGAVE"
+
 	private val highAcrValues = setOf("Level4", "idporten-loa-high")
 	private const val ADMIN_SCP = "admin-access defaultaccess"
 	private const val NOLOGIN_ROLE = "nologin-access"
+	private const val OPPGAVE_ROLE = "oppgave-access"
+	private const val APP_IDTYP = "app"
 
 	fun authoritiesFor(issuer: TokenIssuer, claims: Map<String, Any?>): Set<String> = when (issuer) {
 		TokenIssuer.TOKENX -> buildSet {
@@ -40,8 +45,12 @@ object Access {
 			add(AZURE)
 			if (hasClaim(claims, "scp", ADMIN_SCP)) add(AZURE_ADMIN)
 			if (hasClaim(claims, "roles", NOLOGIN_ROLE)) add(AZURE_NOLOGIN)
+			if (isAzureAppToken(claims) && hasClaim(claims, "roles", OPPGAVE_ROLE)) add(AZURE_OPPGAVE)
 		}
 	}
+
+	private fun isAzureAppToken(claims: Map<String, Any?>): Boolean =
+		claims["idtyp"] == APP_IDTYP && claims["scp"] == null
 
 	private fun hasIdentity(claims: Map<String, Any?>): Boolean = claims["pid"] != null || claims["sub"] is String
 
@@ -77,3 +86,9 @@ annotation class RequiresAzureAdmin
 @Retention(AnnotationRetention.RUNTIME)
 @PreAuthorize("hasAuthority('" + Access.AZURE_NOLOGIN + "')")
 annotation class RequiresAzureNologin
+
+/** Azure maskin-til-maskin-token med rollen oppgave-access. */
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+@PreAuthorize("hasAuthority('" + Access.AZURE_OPPGAVE + "')")
+annotation class RequiresAzureOppgave

@@ -3,6 +3,7 @@ package no.nav.soknad.innsending.security
 import no.nav.soknad.innsending.security.Access.AZURE
 import no.nav.soknad.innsending.security.Access.AZURE_ADMIN
 import no.nav.soknad.innsending.security.Access.AZURE_NOLOGIN
+import no.nav.soknad.innsending.security.Access.AZURE_OPPGAVE
 import no.nav.soknad.innsending.security.Access.CITIZEN
 import no.nav.soknad.innsending.security.Access.TOKENX
 import org.junit.jupiter.api.Test
@@ -44,7 +45,16 @@ class AccessTest {
 	fun `TokenX claims never give Azure authorities`() {
 		assertEquals(
 			setOf(TOKENX, CITIZEN),
-			tokenX("acr" to "Level4", "scp" to "admin-access defaultaccess", "roles" to listOf("nologin-access")),
+			tokenX(
+				"acr" to "Level4",
+				"scp" to "admin-access defaultaccess",
+				"roles" to listOf("nologin-access", "oppgave-access"),
+				"idtyp" to "app",
+			),
+		)
+		assertEquals(
+			setOf(TOKENX, CITIZEN),
+			tokenX("acr" to "Level4", "roles" to listOf("oppgave-access"), "idtyp" to "app"),
 		)
 	}
 
@@ -64,6 +74,27 @@ class AccessTest {
 		assertEquals(setOf(AZURE, AZURE_NOLOGIN), azure("roles" to "nologin-access"))
 		assertEquals(setOf(AZURE), azure("roles" to listOf("annen")))
 		assertEquals(setOf(AZURE), azure("roles" to emptyList<String>()))
+	}
+
+	@Test
+	fun `Azure gives oppgave only for app tokens with the oppgave role and no scp`() {
+		assertEquals(setOf(AZURE, AZURE_OPPGAVE), azure("idtyp" to "app", "roles" to listOf("oppgave-access")))
+		assertEquals(setOf(AZURE, AZURE_OPPGAVE), azure("idtyp" to "app", "roles" to listOf("annen", "oppgave-access")))
+		assertEquals(setOf(AZURE, AZURE_OPPGAVE), azure("idtyp" to "app", "roles" to "oppgave-access"))
+		assertEquals(setOf(AZURE, AZURE_OPPGAVE), azure("idtyp" to "app", "roles" to listOf("oppgave-access"), "scp" to null))
+	}
+
+	@Test
+	fun `Azure denies oppgave when role is missing or token is delegated`() {
+		assertEquals(setOf(AZURE), azure("idtyp" to "app", "roles" to listOf("annen")))
+		assertEquals(setOf(AZURE), azure("idtyp" to "app", "roles" to emptyList<String>()))
+		assertEquals(setOf(AZURE), azure("idtyp" to "app"))
+		assertEquals(setOf(AZURE), azure("roles" to listOf("oppgave-access")))
+		assertEquals(setOf(AZURE), azure("idtyp" to "user", "roles" to listOf("oppgave-access")))
+		assertEquals(setOf(AZURE), azure("idtyp" to "APP", "roles" to listOf("oppgave-access")))
+		assertEquals(setOf(AZURE), azure("idtyp" to listOf("app"), "roles" to listOf("oppgave-access")))
+		assertEquals(setOf(AZURE), azure("idtyp" to "app", "roles" to listOf("oppgave-access"), "scp" to "defaultaccess"))
+		assertEquals(setOf(AZURE), azure("idtyp" to "app", "roles" to listOf("oppgave-access"), "scp" to ""))
 	}
 
 	@Test
