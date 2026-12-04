@@ -20,6 +20,7 @@ import no.nav.soknad.innsending.service.RepositoryUtils
 import no.nav.soknad.innsending.util.testpersonid
 import no.nav.soknad.innsending.utils.ApiWebClient
 import no.nav.soknad.innsending.utils.ApplicationTestRepository
+import no.nav.soknad.innsending.utils.TokenGenerator
 import no.nav.soknad.innsending.utils.awaitNotification
 import no.nav.soknad.innsending.utils.builders.SoknadDbDataTestBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -218,6 +219,27 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 
 		assertNotNull(response)
 		assertEquals(HttpStatus.NOT_FOUND, response.statusCode)
+	}
+
+	@Test
+	fun `delete rejects task created by another authorized application`() {
+		val skjemanr = "NAV 55-00.60"
+		val soknadDto = opprettSoknad(testpersonid, listOf("W1"), skjemanr)
+		val otherAuthorizedAppToken = TokenGenerator(mockOAuth2Server).lagAzureM2MToken(
+			roles = listOf("oppgave-access"),
+			clientId = "other-authorized-app-id",
+			azpName = "dev-gcp:bidrag:other-authorized-app",
+		)
+
+		val response = api.eksternOppgaveSlettFail(soknadDto.innsendingsId!!, authToken = otherAuthorizedAppToken)
+
+		assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+		assertEquals(ErrorCode.ILLEGAL_DELETE_REQUEST.code, response.body?.errorCode)
+		verify(exactly = 0) { notificationPublisher.avsluttBrukernotifikasjon(any()) }
+
+		val listed = api.oppgaveHentSoknaderForSkjemanr(skjemanr, testpersonid, null, null)
+		assertEquals(HttpStatus.OK, listed.statusCode)
+		assertEquals(listOf(soknadDto.innsendingsId), listed.body?.map { it.innsendingsId })
 	}
 
 

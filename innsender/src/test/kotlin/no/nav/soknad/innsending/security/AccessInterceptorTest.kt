@@ -97,15 +97,15 @@ class AccessInterceptorTest {
 	fun `a valid token without the right access is recorded as forbidden with the client`() {
 		SecurityContextHolder.getContext().authentication =
 			TokenAuthentication(TokenIssuer.TOKENX, mapOf("client_id" to "prod-gcp:team-soknad:send-inn-frontend"), "t")
+		val request = requestWith(null)
 
 		assertFailsWith<AuthorizationDeniedException> {
-			interceptor.preHandle(requestWith(null), MockHttpServletResponse(), handler(AzureController()))
+			interceptor.preHandle(request, MockHttpServletResponse(), handler(AzureController()))
 		}
 
-		assertEquals(
-			listOf(TokenValidationOutcome(TokenValidationResult.FORBIDDEN, "tokenx", "prod-gcp:team-soknad:send-inn-frontend")),
-			recorded,
-		)
+		val expected = TokenValidationOutcome(TokenValidationResult.FORBIDDEN, "tokenx", "prod-gcp:team-soknad:send-inn-frontend")
+		assertEquals(listOf(expected), recorded)
+		assertEquals(expected, outcomeOf(request))
 	}
 
 	@Test
