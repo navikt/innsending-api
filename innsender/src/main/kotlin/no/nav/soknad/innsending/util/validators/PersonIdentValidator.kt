@@ -22,48 +22,39 @@ class PersonIdentValidator(
 	}
 
 	fun isValid(ident: String): Boolean {
-		if (ident.length != 11 || !ident.all { it in '0'..'9' }) {
+		if (!ident.matches(ELEVEN_DIGITS)) {
 			return false
 		}
 
-		val digits = IntArray(11) { ident[it] - '0' }
-		val rawDay = digits[0] * 10 + digits[1]
-		val rawMonth = digits[2] * 10 + digits[3]
-		val yearTwoDigits = digits[4] * 10 + digits[5]
-		val individualNumber = digits[6] * 100 + digits[7] * 10 + digits[8]
+		var date = ident.substring(0, 6)
 
-		val day = normalizeDay(rawDay) ?: return false
-		val month = normalizeMonth(rawMonth) ?: return false
-
-		if (!isValidCalendarDate(day, month, yearTwoDigits, individualNumber)) {
-			return false
+		if (isDNumber(ident)) {
+			date = (date[0].digitToInt() - D_NUMBER_DAY_DIGIT_OFFSET).toString() + date.substring(1)
 		}
 
-		val expectedK1 = checkDigit(digits, WEIGHTS_K1) ?: return false
-		if (digits[9] != expectedK1) {
-			return false
+		if (allowSynthetic) {
+			date = removeSyntheticMonthOffset(date)
 		}
 
-		val expectedK2 = checkDigit(digits, WEIGHTS_K2) ?: return false
-		return digits[10] == expectedK2
+		return isValidDate(date) && hasValidCheckDigits(ident)
 	}
 
-	private fun normalizeDay(rawDay: Int): Int? = when (rawDay) {
-		in 1..31 -> rawDay
-		in 41..71 -> rawDay - D_NUMBER_DAY_OFFSET
-		else -> null
+	private fun isDNumber(ident: String): Boolean = ident[0].digitToInt() in D_NUMBER_FIRST_DIGITS
+
+	private fun removeSyntheticMonthOffset(date: String): String {
+		val monthDigit = date[2].digitToInt()
+		val offset = when (monthDigit) {
+			in NAV_SYNTHETIC_MONTH_DIGITS -> NAV_SYNTHETIC_MONTH_DIGIT_OFFSET
+			in SKATTEETATEN_SYNTHETIC_MONTH_DIGITS -> SKATTEETATEN_SYNTHETIC_MONTH_DIGIT_OFFSET
+			else -> 0
+		}
+		return date.substring(0, 2) + (monthDigit - offset) + date.substring(3)
 	}
 
-	private fun normalizeMonth(rawMonth: Int): Int? = when (rawMonth) {
-		in 1..12 -> rawMonth
-		in 41..52 -> if (allowSynthetic) rawMonth - SYNTHETIC_MONTH_OFFSET_40 else null
-		in 81..92 -> if (allowSynthetic) rawMonth - SYNTHETIC_MONTH_OFFSET_80 else null
-		else -> null
-	}
-
-	private fun isValidCalendarDate(day: Int, month: Int, yearTwoDigits: Int, individualNumber: Int): Boolean {
-		// 1900 was not a leap year whereas 2000 was; individual numbers below 500 denote the 1900s.
-		val year = if (yearTwoDigits == 0 && individualNumber < 500) 1900 else 2000 + yearTwoDigits
+	private fun isValidDate(date: String): Boolean {
+		val day = date.substring(0, 2).toInt()
+		val month = date.substring(2, 4).toInt()
+		val year = ASSUMED_CENTURY + date.substring(4, 6).toInt()
 		return try {
 			LocalDate.of(year, month, day)
 			true
@@ -72,24 +63,34 @@ class PersonIdentValidator(
 		}
 	}
 
-	private fun checkDigit(digits: IntArray, weights: IntArray): Int? {
-		var sum = 0
-		for (i in weights.indices) {
-			sum += digits[i] * weights[i]
+	private fun hasValidCheckDigits(ident: String): Boolean {
+		val digits = ident.map { it.digitToInt() }
+
+		val weightedK1 = WEIGHTS_K1.indices.sumOf { digits[it] * WEIGHTS_K1[it] }
+		if ((weightedK1 + digits[9]) % 11 !in VALID_K1_REMAINDERS) {
+			return false
 		}
-		return when (val candidate = 11 - (sum % 11)) {
-			11 -> 0
-			10 -> null
-			else -> candidate
-		}
+
+		val weightedK2 = WEIGHTS_K2.indices.sumOf { digits[it] * WEIGHTS_K2[it] }
+		return (weightedK2 + digits[10]) % 11 == VALID_K2_REMAINDER
 	}
 
 	private companion object {
-		const val D_NUMBER_DAY_OFFSET = 40
-		const val SYNTHETIC_MONTH_OFFSET_40 = 40
-		const val SYNTHETIC_MONTH_OFFSET_80 = 80
+		val ELEVEN_DIGITS = Regex("^\\d{11}$")
+
+		val D_NUMBER_FIRST_DIGITS = 4..7
+		const val D_NUMBER_DAY_DIGIT_OFFSET = 4
+
+		val NAV_SYNTHETIC_MONTH_DIGITS = 4..5
+		const val NAV_SYNTHETIC_MONTH_DIGIT_OFFSET = 4
+		val SKATTEETATEN_SYNTHETIC_MONTH_DIGITS = 8..9
+		const val SKATTEETATEN_SYNTHETIC_MONTH_DIGIT_OFFSET = 8
+
+		const val ASSUMED_CENTURY = 2000
 
 		val WEIGHTS_K1 = intArrayOf(3, 7, 6, 1, 8, 9, 4, 5, 2)
 		val WEIGHTS_K2 = intArrayOf(5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
+		val VALID_K1_REMAINDERS = 0..3
+		const val VALID_K2_REMAINDER = 0
 	}
 }

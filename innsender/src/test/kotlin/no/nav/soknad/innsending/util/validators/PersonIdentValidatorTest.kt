@@ -37,13 +37,39 @@ class PersonIdentValidatorTest {
 	}
 
 	@Test
+	fun `accepts 2032-type check digits in both prod and dev`() {
+		val validIdents = listOf(
+			ident("15", "06", "99", "500", "40"), // k1 remainder 1
+			ident("15", "06", "99", "500", "59"), // k1 remainder 2
+			ident("15", "06", "99", "500", "67"), // k1 remainder 3
+			ident("55", "06", "99", "500", "34"), // D-number, k1 remainder 1
+			ident("55", "06", "99", "500", "42"), // D-number, k1 remainder 2
+			ident("55", "06", "99", "500", "50"), // D-number, k1 remainder 3
+		)
+
+		validIdents.forEach { candidate ->
+			assertTrue(prodValidator.isValid(candidate), "Prod validator must accept 2032-type check digits")
+			assertTrue(devValidator.isValid(candidate), "Dev validator must accept 2032-type check digits")
+		}
+	}
+
+	@Test
+	fun `assumes the 2000s for leap day because 2032-type identities do not encode the century`() {
+		val leapDayWithIndividualNumberFrom1900s = ident("29", "02", "00", "100", "27")
+
+		assertTrue(prodValidator.isValid(leapDayWithIndividualNumberFrom1900s))
+		assertTrue(devValidator.isValid(leapDayWithIndividualNumberFrom1900s))
+	}
+
+	@Test
 	fun `accepts synthetic test identities in dev and rejects them in prod`() {
 		val syntheticIdents = listOf(
-			ident("19", "87", "68", "981", "04"), // Dolly +80 month, k1 = 0
-			ident("15", "86", "90", "501", "10"), // Dolly +80 month, k2 = 0
-			ident("55", "86", "90", "500", "23"), // Dolly +80 D-number
-			ident("15", "46", "90", "500", "57"), // Synthetic +40 month
-			ident("55", "46", "90", "500", "40"), // Synthetic +40 D-number
+			ident("19", "87", "68", "981", "04"), // Skatteetaten synthetic +80 month, k1 = 0
+			ident("15", "86", "90", "501", "10"), // Skatteetaten synthetic +80 month, k2 = 0
+			ident("55", "86", "90", "500", "23"), // Skatteetaten synthetic +80 D-number
+			ident("15", "46", "90", "500", "57"), // NAV synthetic +40 month
+			ident("55", "46", "90", "500", "40"), // NAV synthetic +40 D-number
+			ident("15", "92", "90", "500", "18"), // Skatteetaten synthetic +80 month 92, December
 		)
 
 		syntheticIdents.forEach { candidate ->
@@ -65,12 +91,11 @@ class PersonIdentValidatorTest {
 			"1987689810a",     // non-digit
 			"١٩٨٧٦٨٩٨١٠٤",     // non-ASCII digits
 			"15069950031",     // wrong k2
-			"15069950042",     // wrong k1
-			"15069950200",     // mod11 candidate k1 == 10
+			"15069950075",     // k1 remainder 4, outside the 2032 range 0-3
+			"15069950024",     // k1 remainder 10, outside the 2032 range 0-3
 			"31049950058",     // 31 April (valid mod11, invalid calendar date)
 			"30029650086",     // 30 February (valid mod11, invalid calendar date)
 			"29029550016",     // 29 February 1895 (non-leap year, valid mod11)
-			"29020010027",     // 29 February 1900 (non-leap century year, valid mod11)
 			"31849050055",     // 31 April with +80 synthetic month (valid mod11, invalid date)
 			"15219050000",     // NPID month 21 (valid mod11, unsupported)
 			"00019950026",     // day 00
@@ -79,6 +104,9 @@ class PersonIdentValidatorTest {
 			"72019950000",     // day 72 (above D-number range)
 			"15009950092",     // month 00
 			"15139950000",     // month 13
+			"15409050007",     // NAV synthetic month 40 gives month 00
+			"15539050025",     // NAV synthetic month 53 gives month 13
+			"15939050008",     // Skatteetaten synthetic month 93 gives month 13
 		],
 	)
 	fun `rejects invalid person identities in both prod and dev`(invalidIdent: String) {
