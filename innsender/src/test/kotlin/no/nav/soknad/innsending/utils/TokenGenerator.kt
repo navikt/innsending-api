@@ -67,6 +67,8 @@ class TokenGenerator(
 		roles: List<String> = emptyList(),
 		audience: String = AZURE_AUDIENCE,
 		expiry: Long = defaultExpiry,
+		clientId: String = AZURE_CLIENT_ID,
+		azpName: String = "dev-gcp:namespace:consumer-app-name",
 	): String {
 		val objectId = UUID.randomUUID().toString()
 		val oAuth2TokenCallback = DefaultOAuth2TokenCallback(
@@ -75,8 +77,8 @@ class TokenGenerator(
 			typeHeader = JOSEObjectType.JWT.type,
 			audience = listOf(audience),
 			claims = buildMap {
-				put("azp", AZURE_CLIENT_ID)
-				put("azp_name", "dev-gcp:namespace:consumer-app-name")
+				put("azp", clientId)
+				put("azp_name", azpName)
 				put("oid", objectId)
 				put("idtyp", "app")
 				put("roles", listOf("access_as_application").plus(roles))
@@ -85,7 +87,7 @@ class TokenGenerator(
 		)
 		return mockOAuth2Server.issueToken(
 			issuerId = AZURE,
-			clientId = AZURE_CLIENT_ID,
+			clientId = clientId,
 			tokenCallback = oAuth2TokenCallback
 		).serialize()
 	}
@@ -99,6 +101,7 @@ class TokenGenerator(
 		navIdent: String? = null,
 		audience: String = AZURE_AUDIENCE,
 		expiry: Long = defaultExpiry,
+		roles: List<String> = emptyList(),
 	): String {
 		val oAuth2TokenCallback = DefaultOAuth2TokenCallback(
 			issuerId = AZURE,
@@ -114,6 +117,9 @@ class TokenGenerator(
 				put("scp", scp)
 				if (navIdent != null) {
 					put("NAVident", navIdent)
+				}
+				if (roles.isNotEmpty()) {
+					put("roles", roles)
 				}
 			},
 			expiry = expiry
