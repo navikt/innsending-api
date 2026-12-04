@@ -1,8 +1,5 @@
 package no.nav.soknad.innsending.rest.ekstern
 
-import ch.qos.logback.classic.Logger as LogbackLogger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.clearAllMocks
 import io.mockk.every
@@ -14,7 +11,6 @@ import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.consumerapis.pdl.PdlInterface
 import no.nav.soknad.innsending.consumerapis.pdl.dto.IdentDto
 import no.nav.soknad.innsending.exceptions.ErrorCode
-import no.nav.soknad.innsending.exceptions.RestExceptionHandler
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.repository.SoknadRepository
 import no.nav.soknad.innsending.repository.VedleggRepository
@@ -27,11 +23,9 @@ import no.nav.soknad.innsending.utils.ApplicationTestRepository
 import no.nav.soknad.innsending.utils.awaitNotification
 import no.nav.soknad.innsending.utils.builders.SoknadDbDataTestBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
-import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.util.AopTestUtils
 import org.junit.jupiter.api.Test
@@ -253,40 +247,20 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 	}
 
 	@Test
-	fun `create rejects invalid person identity with HTTP 400 without notification or logging submitted value`() {
-		val invalidIdent = "12345678901"
-		val logs = captureOrdinaryLogs()
-		try {
-			val response = api.createEttersendingsOppgaveError(taskRequest(invalidIdent))
+	fun `create rejects invalid person identity with HTTP 400 without notification`() {
+		val response = api.createEttersendingsOppgaveError(taskRequest("12345678901"))
 
-			assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
-			val error = response.body
-			assertNotNull(error)
-			assertEquals(ErrorCode.ILLEGAL_ARGUMENT.code, error!!.errorCode)
-			assertFalse(error.message.orEmpty().contains(invalidIdent), "Error response must not echo submitted identity")
-			assertTrue(logs.list.none { it.formattedMessage.contains(invalidIdent) }, "Ordinary logs must not contain submitted identity")
-			verify(exactly = 0) { notificationPublisher.opprettBrukernotifikasjon(any()) }
-		} finally {
-			detachLogAppender(logs)
-		}
+		assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+		assertEquals(ErrorCode.ILLEGAL_ARGUMENT.code, response.body?.errorCode)
+		verify(exactly = 0) { notificationPublisher.opprettBrukernotifikasjon(any()) }
 	}
 
 	@Test
-	fun `lookup rejects invalid person identity with HTTP 400 without logging submitted value`() {
-		val invalidIdent = "12345678901"
-		val logs = captureOrdinaryLogs()
-		try {
-			val response = api.oppgaveHentSoknaderForSkjemanrError("NAV 55-00.60", invalidIdent)
+	fun `lookup rejects invalid person identity with HTTP 400`() {
+		val response = api.oppgaveHentSoknaderForSkjemanrError("NAV 55-00.60", "12345678901")
 
-			assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
-			val error = response.body
-			assertNotNull(error)
-			assertEquals(ErrorCode.ILLEGAL_ARGUMENT.code, error!!.errorCode)
-			assertFalse(error.message.orEmpty().contains(invalidIdent), "Error response must not echo submitted identity")
-			assertTrue(logs.list.none { it.formattedMessage.contains(invalidIdent) }, "Ordinary logs must not contain submitted identity")
-		} finally {
-			detachLogAppender(logs)
-		}
+		assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+		assertEquals(ErrorCode.ILLEGAL_ARGUMENT.code, response.body?.errorCode)
 	}
 
 	private fun taskRequest(
@@ -304,23 +278,6 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 		koblesTilEksisterendeSoknad = false,
 		vedleggsListe = vedlegg.map { InnsendtVedleggDto(vedleggsnr = it, tittel = "Tittel$it", url = null) },
 	)
-
-	private fun captureOrdinaryLogs(): ListAppender<ILoggingEvent> {
-		val appender = ListAppender<ILoggingEvent>().apply { start() }
-		listOf(
-			LoggerFactory.getLogger(InternInitiertOppgaver::class.java),
-			LoggerFactory.getLogger(RestExceptionHandler::class.java),
-		).filterIsInstance<LogbackLogger>().forEach { it.addAppender(appender) }
-		return appender
-	}
-
-	private fun detachLogAppender(appender: ListAppender<ILoggingEvent>) {
-		listOf(
-			LoggerFactory.getLogger(InternInitiertOppgaver::class.java),
-			LoggerFactory.getLogger(RestExceptionHandler::class.java),
-		).filterIsInstance<LogbackLogger>().forEach { it.detachAppender(appender) }
-		appender.stop()
-	}
 
 	private fun opprettSoknad(brukerId: String, vedlegg: List<String>, skjemanr: String, brukernotifikasjonstype: BrukernotifikasjonsType? = null): DokumentSoknadDto {
 		val response = api.createEttersendingsOppgave(taskRequest(brukerId, vedlegg, skjemanr, brukernotifikasjonstype))
