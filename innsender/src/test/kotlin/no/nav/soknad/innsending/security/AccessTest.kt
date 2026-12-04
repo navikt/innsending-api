@@ -68,12 +68,15 @@ class AccessTest {
 	}
 
 	@Test
-	fun `Azure gives nologin when roles contains the role`() {
-		assertEquals(setOf(AZURE, AZURE_NOLOGIN), azure("roles" to listOf("nologin-access")))
-		assertEquals(setOf(AZURE, AZURE_NOLOGIN), azure("roles" to listOf("annen", "nologin-access")))
-		assertEquals(setOf(AZURE, AZURE_NOLOGIN), azure("roles" to "nologin-access"))
-		assertEquals(setOf(AZURE), azure("roles" to listOf("annen")))
-		assertEquals(setOf(AZURE), azure("roles" to emptyList<String>()))
+	fun `Azure gives nologin only for app tokens with the nologin role and no scp`() {
+		assertEquals(setOf(AZURE, AZURE_NOLOGIN), azure("idtyp" to "app", "roles" to listOf("nologin-access")))
+		assertEquals(setOf(AZURE, AZURE_NOLOGIN), azure("idtyp" to "app", "roles" to listOf("annen", "nologin-access")))
+		assertEquals(setOf(AZURE, AZURE_NOLOGIN), azure("idtyp" to "app", "roles" to "nologin-access"))
+		assertEquals(setOf(AZURE), azure("idtyp" to "app", "roles" to listOf("annen")))
+		assertEquals(setOf(AZURE), azure("idtyp" to "app", "roles" to emptyList<String>()))
+		assertEquals(setOf(AZURE), azure("roles" to listOf("nologin-access")))
+		assertEquals(setOf(AZURE), azure("idtyp" to "user", "roles" to listOf("nologin-access")))
+		assertEquals(setOf(AZURE), azure("idtyp" to "app", "roles" to listOf("nologin-access"), "scp" to "defaultaccess"))
 	}
 
 	@Test

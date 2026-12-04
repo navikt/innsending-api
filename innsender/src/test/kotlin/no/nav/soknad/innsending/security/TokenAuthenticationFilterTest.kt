@@ -47,7 +47,7 @@ class TokenAuthenticationFilterTest {
 	fun `an Azure token is validated only as Azure, with one call`() {
 		val azure = token(azureIssuer)
 		every { introspector.introspect(AZURE, azure) } returns
-			IntrospectionResult(true, mapOf("azp" to "klient", "roles" to listOf("nologin-access")))
+			IntrospectionResult(true, mapOf("azp" to "klient", "idtyp" to "app", "roles" to listOf("nologin-access")))
 
 		val authentication = runFilter("Bearer $azure").second as TokenAuthentication
 
