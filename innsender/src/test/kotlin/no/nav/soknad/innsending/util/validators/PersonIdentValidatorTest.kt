@@ -115,15 +115,13 @@ class PersonIdentValidatorTest {
 	}
 
 	@Test
-	fun `requireValid throws IllegalActionException without leaking submitted value`() {
-		val invalid = "12345678901"
-
+	fun `requireValid names the field without echoing the submitted value`() {
 		val exception = assertThrows<IllegalActionException> {
-			prodValidator.requireValid(invalid)
+			prodValidator.requireValid("12345678901")
 		}
 
 		assertEquals(ErrorCode.ILLEGAL_ARGUMENT, exception.errorCode)
-		assertFalse(exception.message.contains(invalid), "Error message must never echo submitted identity")
+		assertEquals("brukerId må være et gyldig fødselsnummer eller D-nummer", exception.message)
 	}
 
 	@Test
