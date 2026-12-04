@@ -247,6 +247,25 @@ class InternInitiertOppgaverTest: ApplicationTest() {
 	}
 
 	@Test
+	fun `create trims whitespace around person identity`() {
+		val response = api.createEttersendingsOppgave(taskRequest(" $testpersonid "))
+
+		assertEquals(HttpStatus.CREATED, response.statusCode)
+		assertEquals(testpersonid, response.body?.brukerId)
+	}
+
+	@Test
+	fun `lookup trims whitespace around person identity`() {
+		val skjemanr = "NAV 55-00.60"
+		val created = opprettSoknad(testpersonid, listOf("W1"), skjemanr)
+
+		val response = api.oppgaveHentSoknaderForSkjemanr(skjemanr, " $testpersonid ", null, null)
+
+		assertEquals(HttpStatus.OK, response.statusCode)
+		assertEquals(listOf(created.innsendingsId), response.body?.map { it.innsendingsId })
+	}
+
+	@Test
 	fun `create rejects invalid person identity with HTTP 400 without notification`() {
 		val response = api.createEttersendingsOppgaveError(taskRequest("12345678901"))
 
