@@ -1,6 +1,5 @@
 package no.nav.soknad.pdfutilities.gotenberg
 
-import no.nav.soknad.innsending.exceptions.BackendErrorException
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.pdfutilities.FileToPdfInterface
@@ -17,7 +16,7 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.multipart.MultipartFile
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.util.*
+import java.util.UUID
 
 @Service
 class GotenbergConvertToPdf(
@@ -26,13 +25,8 @@ class GotenbergConvertToPdf(
 ) : FileToPdfInterface {
 	companion object GotenbergConsts {
 		private const val LIBRE_OFFICE_ROUTE = "/forms/libreoffice/convert"
-		private const val HTML_ROUTE = "/forms/chromium/convert/html"
 		private const val PDF_MERGE_ROUTE = "/forms/pdf/merge"
 		private const val GOTENBERG_TRACE_HEADER = "gotenberg-trace"
-
-		private const val mergeWithPdfa = false
-		private const val mergeWithPdfua = false
-
 	}
 
 	private val logger = LoggerFactory.getLogger(GotenbergConvertToPdf::class.java)
@@ -41,8 +35,7 @@ class GotenbergConvertToPdf(
 		fileName: String,
 		fileContent: ByteArray,
 	): ByteArray {
-		val pageProperties: PageProperties = PageProperties.Builder().build()
-		val newProperties = mapOf(
+		val properties = mapOf(
 			"paperSize" to "A4",
 			"nativePdfa" to "PDF/A-2b",
 			"nativePdfua" to "PDF/UA-1"
@@ -50,35 +43,14 @@ class GotenbergConvertToPdf(
 
 		val multipartBody = MultipartBodyBuilder().run {
 			part("files", ByteArrayMultipartFile(fileName, fileContent).resource)
-			newProperties.forEach{ part(it.key, it.value) }
+			properties.forEach{ part(it.key, it.value) }
 			build()
 		}
 
 		return convertFileRequest(fileName, multipartBody, LIBRE_OFFICE_ROUTE)
 	}
 
-	override fun imageToPdf(fileName: String, fileContent: ByteArray): ByteArray {
-		val htmlString = getHtmlTemplate(fileName)
-		val pageProperties: PageProperties = PageProperties.Builder()
-			.addMarginLeft(0.1f)
-			.addMarginRight(0.1f)
-			.addMarginTop(0.1f)
-			.addMarginBottom(0.1f)
-			.addScale(0.7f)
-			.build()
-		val multipartBody = MultipartBodyBuilder().run {
-			part("files", ByteArrayMultipartFile("index.html", htmlString.toByteArray()).resource)
-			part("files", ByteArrayMultipartFile(fileName, fileContent).resource)
-			pageProperties.all().forEach{ part(it.key, it.value) }
-			build()
-		}
-
-		return convertFileRequest(fileName, multipartBody, HTML_ROUTE)
-
-	}
-
 	override fun mergePdfs(fileName: String, docs: List<ByteArray>): ByteArray {
-		val pageProperties: PageProperties = PageProperties.Builder().build()
 		val multipartBody = MultipartBodyBuilder().run {
 			docs.forEachIndexed { index, doc ->
 				part("files", ByteArrayMultipartFile("${index}-merge-${UUID.randomUUID()}.pdf", doc).resource)
@@ -92,25 +64,6 @@ class GotenbergConvertToPdf(
 		logger.debug("Tid brukt på å slå sammen filer=$tidsbruk")
 
 		return merged
-	}
-
-	private fun filter_pdfa_and_or_ua(properties: Map<String, String>): Map<String, String> {
-		// pdfa and pdfua is default selected
-		return filter_pdfua(filter_pdfa(properties))
-	}
-	private fun filter_pdfa(properties: Map<String, String>): Map<String, String> {
-		return if(!mergeWithPdfa) properties.filter { it.key != "pdfa" } else properties
-	}
-	private fun filter_pdfua(properties: Map<String, String>): Map<String, String> {
-		return if (!mergeWithPdfua) properties.filter { it.key != "pdfua" } else properties
-	}
-
-	private fun getHtmlTemplate(fileName: String): String {
-		val htmlTemplate = this::class.java.getResource("/pdf/templates/image-to-pdf.html")?.readText()
-		if (htmlTemplate.isNullOrEmpty()) {
-			throw BackendErrorException("Fant ikke html template for konvertering av opplastet bilde til PDF", null, ErrorCode.GENERAL_ERROR)
-		}
-		return htmlTemplate.replace("##bilde##", fileName)
 	}
 
 	private fun convertFileRequest(

@@ -1,32 +1,16 @@
 package no.nav.soknad.pdfutilities
 
 import no.nav.soknad.innsending.utils.Hjelpemetoder
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Disabled
-import java.io.File
 
 class PdfMergerTest {
 
 	private val pdfMerger: PdfMergerInterface = GotenbergTestConverters.pdfMerger
 
 	private val antallSider = AntallSider()
-
-	@Test
-	@Disabled
-	fun `test pdf merge manuelt`() {
-		val pdfFiler = mutableListOf<ByteArray>()
-
-		pdfFiler.add(Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"))
-		pdfFiler.add(Hjelpemetoder.getBytesFromFile("/mellomstor.pdf"))
-		pdfFiler.add(Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"))
-
-		val mergedPdf = pdfMerger.mergePdfer(pdfFiler)
-
-		File("ny merged.pdf").writeBytes(mergedPdf)
-
-	}
 
 	@Test
 	fun `sjekk at pdf filer blir merget`() {
