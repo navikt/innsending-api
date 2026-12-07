@@ -27,7 +27,7 @@ class Gotenberg {
 	}
 
 	class Container(private val gotenbergPort: Int = 3000) : GenericContainer<Container>(
-		DockerImageName.parse("gotenberg/gotenberg:9.11.0")
+		DockerImageName.parse("gotenberg/gotenberg:9.12.0")
 	) {
 
 		private val logger = LoggerFactory.getLogger(javaClass)
