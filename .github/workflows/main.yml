@@ -7,6 +7,9 @@ on:
     paths-ignore:
       - '**.md'
       - '**/**.md'
+  schedule:
+      - cron: '0 6 * * 1-5'
+        timezone: Europe/Oslo
 
 permissions:
   contents: "write"
