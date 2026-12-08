@@ -90,6 +90,10 @@
 				"namespace": "fyllut-sendinn"
 			},
 			{
+				"application": "upload-convert-to-pdf-v9",
+				"namespace": "fyllut-sendinn"
+			},
+			{
 				"application": "logging",
 				"namespace": "nais-system"
 			}
