@@ -67,6 +67,7 @@ class AccessMatrixTest : ApplicationTest() {
 		AZURE,
 		AZURE_ADMIN,
 		AZURE_NOLOGIN,
+		AZURE_OPPGAVE,
 	}
 
 	enum class Outcome { ALLOWED, UNAUTHENTICATED, FORBIDDEN }
@@ -91,7 +92,7 @@ class AccessMatrixTest : ApplicationTest() {
 		"LospostRestApi" to AccessPolicy.TOKENX_HIGH_ACR,
 		"EksternRestApi" to AccessPolicy.TOKENX_HIGH_ACR,
 		"EndToEndRestApi" to AccessPolicy.TOKENX_HIGH_ACR,
-		"InternInitiertOppgaver" to AccessPolicy.AZURE,
+		"InternInitiertOppgaver" to AccessPolicy.AZURE_OPPGAVE,
 		"FyllutMerge" to AccessPolicy.AZURE,
 		"InnsendtListeApi" to AccessPolicy.AZURE,
 		"NologinApplicationRestApi" to AccessPolicy.AZURE_NOLOGIN,
@@ -160,9 +161,18 @@ class AccessMatrixTest : ApplicationTest() {
 		TestToken("Azure OBO scp=defaultaccess", true, setOf(AccessPolicy.AZURE)) {
 			tokens.lagAzureOBOTokenWithScp(scp = "defaultaccess", navIdent = "Z123456")
 		},
+		TestToken("Azure OBO roles=nologin-access", true, setOf(AccessPolicy.AZURE)) {
+			tokens.lagAzureOBOTokenWithScp(scp = "defaultaccess", navIdent = "Z123456", roles = listOf("nologin-access"))
+		},
+		TestToken("Azure OBO roles=oppgave-access", true, setOf(AccessPolicy.AZURE)) {
+			tokens.lagAzureOBOTokenWithScp(scp = "defaultaccess", navIdent = "Z123456", roles = listOf("oppgave-access"))
+		},
 		TestToken("Azure M2M", true, setOf(AccessPolicy.AZURE)) { tokens.lagAzureM2MToken() },
 		TestToken("Azure M2M roles=nologin-access", true, setOf(AccessPolicy.AZURE, AccessPolicy.AZURE_NOLOGIN)) {
 			tokens.lagAzureM2MToken(roles = listOf("nologin-access"))
+		},
+		TestToken("Azure M2M roles=oppgave-access", true, setOf(AccessPolicy.AZURE, AccessPolicy.AZURE_OPPGAVE)) {
+			tokens.lagAzureM2MToken(roles = listOf("oppgave-access"))
 		},
 		TestToken("Azure feil audience", false, emptySet()) { tokens.lagAzureM2MToken(audience = "annen-app") },
 		TestToken("Azure med TokenX-audience", false, emptySet()) { tokens.lagAzureM2MToken(audience = TokenGenerator.ACCEPTED_AUDIENCE) },
@@ -224,6 +234,7 @@ class AccessMatrixTest : ApplicationTest() {
 			AccessPolicy.AZURE to RequiresAzure::class.java,
 			AccessPolicy.AZURE_ADMIN to RequiresAzureAdmin::class.java,
 			AccessPolicy.AZURE_NOLOGIN to RequiresAzureNologin::class.java,
+			AccessPolicy.AZURE_OPPGAVE to RequiresAzureOppgave::class.java,
 		).mapValues { (_, annotation) -> AnnotationUtils.findAnnotation(annotation, PreAuthorize::class.java)!!.value }
 
 		val wrong = applicationEndpoints().mapNotNull { endpoint ->
