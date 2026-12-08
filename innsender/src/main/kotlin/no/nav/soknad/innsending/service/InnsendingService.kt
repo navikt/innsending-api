@@ -7,6 +7,7 @@ import no.nav.soknad.innsending.consumerapis.soknadsmottaker.MottakerInterface
 import no.nav.soknad.innsending.exceptions.*
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.model.AvsenderDto.IdType
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.HendelseType
 import no.nav.soknad.innsending.repository.domain.enums.OpplastingsStatus
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
@@ -186,8 +187,8 @@ class InnsendingService(
 		val opplastedeVedlegg = soknadDto.vedleggsListe.filter{(it.erHoveddokument && it.opplastingsStatus != OpplastingsStatusDto.SendesIkke) || it.opplastingsStatus == OpplastingsStatusDto.KlarForInnsending }
 		logger.info("$innsendingsId: Starter innsending av skjema ${soknadDto.skjemanr}")
 		try {
-			soknadsmottakerAPI.sendInnSoknad(soknadDto, opplastedeVedlegg, avsender, bruker, soknadsDb.grantuserdigitalaccess)
-			innsenderMetrics.incSubmissionsCounter(soknadDto.visningsType)
+			soknadsmottakerAPI.sendInnSoknad(soknadDto, opplastedeVedlegg, avsender, bruker, soknadsDb.grantuserdigitalaccess, soknadsDb.authMode)
+			innsenderMetrics.incSubmissionsCounter(soknadDto.visningsType, soknadsDb.authMode)
 		} catch (e: Exception) {
 			exceptionHelper.reportException(e, operation, soknadDto.tema)
 			logger.error("${soknadDto.innsendingsId}: Feil ved sending av søknad til soknadsmottaker ${e.message}", e)
@@ -287,7 +288,7 @@ class InnsendingService(
 		val allAttachments = attachments ?: emptyList()
 		logger.info("$innsendingsId: Starter innsending av skjema ${soknad_.skjemanr}")
 
-		val soknad = soknadService.prepareSubmit(innsendingsId, affectedUser, avsender, grantUserDigitalAccess)
+		val (soknad, authMode) = soknadService.prepareSubmit(innsendingsId, affectedUser, avsender, grantUserDigitalAccess)
 		logger.info("$innsendingsId: preSubmitApplication, satt soknad.status=${soknad.status}")
 		val brukerDto = affectedUser ?: if (soknad.brukerId.isNullOrEmpty()) null else BrukerDto(id = soknad.brukerId!!, idType = BrukerDto.IdType.FNR)
 		if (brukerDto == null && avsender == null) {
@@ -320,7 +321,7 @@ class InnsendingService(
 		logger.info("$innsendingsId: ${attachmentsWithUploads.size} vedlegg har opplastede filer, ${attachmentsWithoutUploads.size} har ingen filer")
 
 		logger.info("$innsendingsId: Skal lagre hoveddokument")
-		val fileStorageNamespace = soknad.getFileStorageNamespace()
+		val fileStorageNamespace = authMode.getFileStorageNamespace()
 		val mainDocument = mainDocumentContent.let {
 			val fileMetadata = documentService.saveMainDocument(
 				fileStorageNamespace,
@@ -456,7 +457,7 @@ class InnsendingService(
 		val filesForSubmission = mainDocument + mainDocumentAlt + uploadedAttachments
 
 		val submittedSoknad = soknadService.prepareSubmitDokumenter(innsendingsId, filesForSubmission)
-		val nologin = soknad.visningsType == VisningsType.nologin
+		val nologin = authMode == AuthMode.UNAUTHENTICATED
 		val ettersending = if (!nologin && attachmentsWithoutUploads.any { it.uploadStatus == OpplastingsStatusDto.SendSenere }) {
 			ettersendingService.sjekkOgOpprettEttersendingsSoknad(submittedSoknad)
 		} else null
@@ -506,7 +507,7 @@ class InnsendingService(
 				ettersendingService.sjekkOgOpprettEttersendingsSoknad(innsendtSoknadDto)
 			else null
 
-			val kvittering = lagKvittering(innsendtSoknadDto, opplastet, manglende)
+			val kvittering = lagKvittering(innsendtSoknadDto, opplastet, manglende, AuthMode.AUTHENTICATED)
 			return Pair(kvittering, ettersending)
 
 		} finally {
@@ -526,7 +527,7 @@ class InnsendingService(
 
 			// For uinnlogget søknad skal det ikke opprettes ettersending, men vi skal rapportere i kvittering hvilke vedlegg som mangler
 
-			val kvittering = lagKvittering(innsendtSoknadDto, opplastet, manglende)
+			val kvittering = lagKvittering(innsendtSoknadDto, opplastet, manglende, AuthMode.UNAUTHENTICATED)
 			return kvittering
 
 		} finally {
@@ -636,12 +637,14 @@ class InnsendingService(
 
 	private fun lagKvittering(
 		innsendtSoknadDto: DokumentSoknadDto,
-		opplastedeVedlegg: List<VedleggDto>, manglendePakrevdeVedlegg: List<VedleggDto>
+		opplastedeVedlegg: List<VedleggDto>,
+		manglendePakrevdeVedlegg: List<VedleggDto>,
+		authMode: AuthMode,
 	): KvitteringsDto {
 		val hoveddokumentVedleggsId = innsendtSoknadDto.vedleggsListe.hovedDokument?.id
 		val innsendingsId = innsendtSoknadDto.innsendingsId!!
 
-		val hoveddokumentFilId = if (hoveddokumentVedleggsId != null && !innsendtSoknadDto.erEttersending && innsendtSoknadDto.visningsType != VisningsType.nologin) {
+		val hoveddokumentFilId = if (hoveddokumentVedleggsId != null && !innsendtSoknadDto.erEttersending && authMode != AuthMode.UNAUTHENTICATED) {
 			repo.findAllByVedleggsid(innsendingsId, hoveddokumentVedleggsId).firstOrNull()?.id
 		} else {
 			null
@@ -775,7 +778,7 @@ class InnsendingService(
 			}
 
 			// Sjekk om alle vedlegg er lastet opp
-			val mergedVedlegg = mergeOgReturnerVedlegg(innsendingId, uuids, vedleggDbDatas, soknadDbData.visningstype!!)
+			val mergedVedlegg = mergeOgReturnerVedlegg(innsendingId, uuids, vedleggDbDatas, soknadDbData.authMode)
 			if (mergedVedlegg.any { it.document == null }) {
 				logger.warn(
 					"$innsendingId: Følgende vedlegg mangler opplastet fil: ${
@@ -854,7 +857,7 @@ class InnsendingService(
 		innsendingId: String,
 		vedleggsUuids: List<String>,
 		soknadVedlegg: List<VedleggDbData>,
-		visningsType: VisningsType,
+		authMode: AuthMode,
 	): List<VedleggDto> {
 		val fetchFromBucket = soknadVedlegg.any { it.fileIds?.isNotEmpty() == true }
 		return if (fetchFromBucket) {
@@ -862,7 +865,7 @@ class InnsendingService(
 				val vedleggDto = soknadVedlegg.first { it.uuid == vedleggUuid }
 				val document = if (vedleggDto.fileIds.isNullOrEmpty()) null else {
 					logger.info("$innsendingId: Henter filer for vedlegg med uuid $vedleggUuid, filIds: ${vedleggDto.fileIds}")
-					val namespace = visningsType.getFileStorageNamespace()
+					val namespace = authMode.getFileStorageNamespace()
 					documentService.mergeFiles(namespace, innsendingId.toUUID(), vedleggDto.fileIds!!)
 				}
 				vedleggDto.toDto(document)

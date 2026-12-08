@@ -8,6 +8,7 @@ import io.mockk.verifyOrder
 import io.mockk.verifySequence
 import no.nav.soknad.innsending.cleanup.LeaderSelection
 import no.nav.soknad.innsending.repository.SoknadRepository
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.models.ConfigDbData
 import no.nav.soknad.innsending.service.config.ConfigDefinition
 import no.nav.soknad.innsending.service.config.ConfigService
@@ -122,10 +123,10 @@ class NologinSupervisionTest {
 	@Test
 	fun `should count recently submitted nologin applications when main switch on`() {
 		every { configService.getConfig(ConfigDefinition.NOLOGIN_MAIN_SWITCH) } returns mainSwitchOn
-		every { soknadRepository.countRecentlySubmitted(any(), any()) } returns (maxNumberOfSubmissions - 10)
+		every { soknadRepository.countRecentlySubmitted(AuthMode.UNAUTHENTICATED, any()) } returns (maxNumberOfSubmissions - 10)
 		nologinSupervision.supervise()
 
-		verify(exactly = 1) { soknadRepository.countRecentlySubmitted(any(), any()) }
+		verify(exactly = 1) { soknadRepository.countRecentlySubmitted(AuthMode.UNAUTHENTICATED, any()) }
 		verify(exactly = 1) { metrics.setNologinMainSwitch(1) }
 		verify(exactly = 0) { configService.setConfig(ConfigDefinition.NOLOGIN_MAIN_SWITCH, "off", any()) }
 	}
@@ -133,10 +134,10 @@ class NologinSupervisionTest {
 	@Test
 	fun `should automatically disable nologin main switch when threshold is exceeded`() {
 		every { configService.getConfig(ConfigDefinition.NOLOGIN_MAIN_SWITCH) } returns mainSwitchOn
-		every { soknadRepository.countRecentlySubmitted(any(), any()) } returns (maxNumberOfSubmissions + 10)
+		every { soknadRepository.countRecentlySubmitted(AuthMode.UNAUTHENTICATED, any()) } returns (maxNumberOfSubmissions + 10)
 		nologinSupervision.supervise()
 
-		verify(exactly = 1) { soknadRepository.countRecentlySubmitted(any(), any()) }
+		verify(exactly = 1) { soknadRepository.countRecentlySubmitted(AuthMode.UNAUTHENTICATED, any()) }
 		verify(exactly = 1) { metrics.setNologinMainSwitch(0) }
 		verify(exactly = 1) { configService.setConfig(ConfigDefinition.NOLOGIN_MAIN_SWITCH, "off", any()) }
 		verifyOrder {

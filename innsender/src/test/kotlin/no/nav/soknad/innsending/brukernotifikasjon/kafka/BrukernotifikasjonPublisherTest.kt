@@ -14,6 +14,7 @@ import no.nav.soknad.innsending.consumerapis.brukernotifikasjonpublisher.Publish
 import no.nav.soknad.innsending.location.UrlHandler
 import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.SoknadRepository
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.SoknadDbData
 import no.nav.soknad.innsending.util.soknaddbdata.getSkjemaPath
@@ -333,6 +334,23 @@ internal class BrukernotifikasjonPublisherTest {
 		val message = slot<AddNotification>()
 		verify(exactly = 0) { sendTilPublisher.opprettBrukernotifikasjon(capture(message)) }
 
+	}
+
+	@Test
+	fun `Should never create or close notification for unauthenticated soknad`() {
+		val soknad = SoknadDbDataTestBuilder(
+			brukerId = "12125912345",
+			visningsType = VisningsType.fyllUt,
+			status = SoknadsStatus.Opprettet,
+			authMode = AuthMode.UNAUTHENTICATED,
+		).build()
+		soknadRepository.save(soknad)
+
+		assertEquals(false, brukernotifikasjonPublisher.createNotification(soknad))
+		assertEquals(false, brukernotifikasjonPublisher.closeNotification(soknad))
+
+		verify(exactly = 0) { sendTilPublisher.opprettBrukernotifikasjon(match { it.soknadRef.innsendingId == soknad.innsendingsid }) }
+		verify(exactly = 0) { sendTilPublisher.avsluttBrukernotifikasjon(match { it.innsendingId == soknad.innsendingsid }) }
 	}
 
 }
