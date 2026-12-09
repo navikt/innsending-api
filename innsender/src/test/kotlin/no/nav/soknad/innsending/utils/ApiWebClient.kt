@@ -643,7 +643,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		mainDocumentPath: String = "/litenPdf.pdf",
 		mainDocumentAltPath: String = "/__files/barnepass-NAV-11-12.15B.json",
 		authToken: String? = null,
-		bruker: String? = null,
+		bruker: String? = soknad.brukerId,
 		avsender: AvsenderDto? = null,
 		grantUserDigitalAccess: Boolean? = null,
 		mainDocumentAlt: ByteArray? = null,
@@ -661,7 +661,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 			mainDocument = mainDocumentByteArray,
 			mainDocumentAlt = mainDocumentAltByteArray,
 			attachments = attachments,
-			bruker = bruker ?: soknad.brukerId,
+			bruker = bruker,
 			avsender = avsender,
 			grantUserDigitalAccess = grantUserDigitalAccess,
 		)

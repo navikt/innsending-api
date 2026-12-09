@@ -375,7 +375,7 @@ class EttersendingService(
 
 	private fun gjelderBruker(soknad: SoknadDbData, personIdenter: List<String>): Boolean {
 		val berortPerson = soknad.affecteduser ?: soknad.brukerid
-			?.takeIf { soknad.brukertype == null || soknad.brukertype == BrukerDto.IdType.FNR }
+			?.takeIf { soknad.avsender == null && (soknad.brukertype == null || soknad.brukertype == BrukerDto.IdType.FNR) }
 			?.let { BrukerDto(id = it, idType = BrukerDto.IdType.FNR) }
 		return berortPerson?.idType == BrukerDto.IdType.FNR && berortPerson.id in personIdenter
 	}

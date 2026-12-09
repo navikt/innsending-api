@@ -9,7 +9,7 @@ Eier, berørt bruker og avsender beskriver ulike roller. De kan være samme pers
 | Rolle eller begrep | Betydning | Tabell og kolonne | Bruk og plan for kolonnen |
 | --- | --- | --- | --- |
 | Eier | Den søknaden tilhører. | `soknad.owner`, JSON med `id` og `idType` | Lagres i dag som personeier med `idType=FNR`. Skal styre tilgang, hvilke søknader som vises i brukerens søknadsoversikt, og hvem som mottar varsler. |
-| Berørt bruker | Personen saken gjelder. | `soknad.affecteduser`, JSON med `id` og `idType` | Skal angi personen saken gjelder ved arkivering, uavhengig av eier. I dag brukes `brukerid` hvis feltet mangler. |
+| Berørt bruker | Personen saken gjelder. | `soknad.affecteduser`, JSON med `id` og `idType` | Skal angi personen saken gjelder ved arkivering, uavhengig av eier. For historiske søknader uten `avsender` brukes `brukerid` hvis feltet mangler. |
 | Avsender | Parten som oppgis som avsender av dokumentene. Ikke nødvendigvis personen som utfører innsendingen. | `soknad.avsender`, JSON med feltene `id`, `idType` og `navn` | Skal angi avsender ved arkivering. I dag brukes `brukerid` som personavsender hvis feltet mangler. |
 | Brukeridentifikator | Historisk kobling mellom søknaden og en bruker. | `soknad.brukerid` | Skal fjernes fordi feltet blander tilgang, varsling og partsopplysninger. Styrer fortsatt tilgang, lister og varsling, og er reserveverdi for berørt bruker og avsender. Heter `brukerId` i søknadens DTO. |
 | Innlogget bruker | Personen som utfører det aktuelle kallet. | Hentes fra TokenX-tokenet. Ingen egen aktørkolonne. | Brukes ved oppretting og tilgangskontroll. |
