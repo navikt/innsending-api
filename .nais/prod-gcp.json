@@ -68,6 +68,10 @@
 				"namespace": "fyllut-sendinn"
 			},
 			{
+				"application": "upload-convert-to-pdf-v9",
+				"namespace": "fyllut-sendinn"
+			},
+			{
 				"application": "logging",
 				"namespace": "nais-system"
 			}
@@ -116,7 +120,7 @@
 		"KONTOREGISTER_TOKEN_X_AUDIENCE": "prod-gcp:okonomi:sokos-kontoregister-person",
 		"KONTOREGISTER_SCOPE": "api://prod-gcp.okonomi.sokos-kontoregister-person/.default",
 		"KONTOREGISTER_URL": "http://sokos-kontoregister-person.okonomi",
-		"KONVERTERING_TIL_PDF_URL": "http://upload-convert-to-pdf.fyllut-sendinn",
+		"KONVERTERING_TIL_PDF_URL": "http://upload-convert-to-pdf-v9.fyllut-sendinn",
 		"BIDRAG_APPLIKASJON": "102826a1-35b2-4e58-bd9e-ea238d4cf1b2"
 	}
 }
