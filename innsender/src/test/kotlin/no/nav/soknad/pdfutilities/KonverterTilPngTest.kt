@@ -18,7 +18,6 @@ class KonverterTilPngTest {
 		konverterTilPng(filnavn)
 
 		// Så
-		// Root-loggeren fanger også ERROR fra planlagte jobber i Spring-kontekster som lever i samme test-JVM.
 		val errorLogsFromThisThread = logCaptor.logEvents.filter {
 			it.level == "ERROR" && it.threadName == Thread.currentThread().name
 		}
