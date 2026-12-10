@@ -18,7 +18,11 @@ class KonverterTilPngTest {
 		konverterTilPng(filnavn)
 
 		// Så
-		assertTrue("Error logs skal være tom", logCaptor.errorLogs.isEmpty())
+		// Root-loggeren fanger også ERROR fra planlagte jobber i Spring-kontekster som lever i samme test-JVM.
+		val errorLogsFromThisThread = logCaptor.logEvents.filter {
+			it.level == "ERROR" && it.threadName == Thread.currentThread().name
+		}
+		assertTrue("Error logs skal være tom", errorLogsFromThisThread.isEmpty())
 	}
 
 	private fun konverterTilPng(filnavn: String) {
