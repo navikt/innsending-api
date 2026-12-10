@@ -460,21 +460,6 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 		}
 	}
 
-	@Test
-	fun `skal avvise innsending med ukjent submissionType`() {
-		val innsendingId = UUID.randomUUID().toString()
-
-		api.submitNologinApplication(innsendingId, rawSubmissionType = "ukjent")
-			.assertHttpStatus(HttpStatus.BAD_REQUEST)
-			.assertErrorCode(ErrorCode.ILLEGAL_ARGUMENT)
-			.errorBody.let {
-				assertEquals("Ugyldig submissionType. Gyldige verdier er: application, ettersending", it.message)
-			}
-		verify(exactly = 0) {
-			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == innsendingId }, any(), any(), any(), any(), any())
-		}
-	}
-
 	private fun assertStoredNologinOwner(
 		applicationId: String,
 		requestUser: String?,

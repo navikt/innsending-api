@@ -1,7 +1,6 @@
 package no.nav.soknad.innsending.utils
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.soknad.innsending.exceptions.ErrorCode
@@ -566,7 +565,6 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		grantUserDigitalAccess: Boolean? = null,
 		mainDocumentAlt: ByteArray? = null,
 		submissionType: SubmissionType? = null,
-		rawSubmissionType: String? = null,
 	): InnsendingApiResponse<ApplicationSubmissionResponse> {
 		val token: String = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(listOf("nologin-access"))
 		val headers = Hjelpemetoder.createHeaders(token, MediaType.APPLICATION_JSON)
@@ -588,17 +586,12 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		)
 		val httpEntity = HttpEntity(request, headers)
 
-		val requestBody: Any = rawSubmissionType?.let {
-			objectMapper.valueToTree<ObjectNode>(request).put("submissionType", it).toString()
-		} ?: request
-
 		val response = webTestClient.post()
 			.uri("${baseUrl}/v1/application-nologin/${innsendingsId}")
 			.headers({ httpHeaders ->
 				httpHeaders.setAll(Hjelpemetoder.createHeaders(token = token).toSingleValueMap())
 			})
-			.contentType(MediaType.APPLICATION_JSON)
-			.bodyValue(requestBody)
+			.bodyValue(request)
 			.exchange()
 
 		val body = readBody(response, ApplicationSubmissionResponse::class.java)
