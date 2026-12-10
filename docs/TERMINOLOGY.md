@@ -9,8 +9,8 @@ Choose names based on the role a concept has in the specific context.
 
 | Norwegian             | Preferred English              | Guidance                                                                                               |
 | --------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| avsender              | sender                         | The sender may be the user or someone acting on the user's behalf.                                     |
-| bruker                | user                           |                                                                                                        |
+| avsender              | sender                         | The sender may be the applicant or someone acting on the applicant's behalf.                           |
+| bruker                | user                           | Use `applicant` when the person is applying for something.                                             |
 | ettersendelsesfrist   | subsequent submission deadline |                                                                                                        |
 | ettersending          | subsequent submission          | A separate submission that adds documentation to an earlier application.                               |
 | hoveddokument         | main document                  |                                                                                                        |
@@ -19,7 +19,7 @@ Choose names based on the role a concept has in the specific context.
 | innsendings-ID        | submission ID                  | Prefer `submissionId` internally. Keep `innsendingsId` in existing API fields, URLs, and the database. |
 | legitimasjon          | identity document              | The identity document has the attachment code K2.                                                      |
 | søknad                | application                    |                                                                                                        |
-| tilleggsstønad        | supplementary benefits         |                                                                                                        |
+| tilleggsstønad        | supplemental benefit           |                                                                                                        |
 | uinnlogget innsending | unauthenticated submission     | Matches `AuthMode.UNAUTHENTICATED`.                                                                    |
 | vedlegg               | attachment                     |                                                                                                        |
 | vedleggskode          | attachment code                | Prefer `attachmentCode` in code. Existing code also uses `vedleggsnr`.                                 |

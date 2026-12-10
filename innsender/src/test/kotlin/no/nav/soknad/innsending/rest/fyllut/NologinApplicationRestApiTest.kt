@@ -382,7 +382,7 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 		val response = api.submitNologinApplication(
 			submissionId,
 			formNumber = "NAV 11-12.15B",
-			title = "Application for supplementary benefits",
+			title = "Application for supplemental benefit",
 			tema = "TSO",
 			avsender = sender,
 			attachments = listOf(identityDocument, courseCertificate),
@@ -392,7 +392,7 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 			.assertSuccess()
 			.body
 
-		assertEquals("Application for supplementary benefits", response.title)
+		assertEquals("Application for supplemental benefit", response.title)
 		assertNull(response.subsequentSubmissionDeadline)
 		assertNull(response.ettersendingsId)
 		assertNull(response.mainDocumentFileId)
@@ -420,7 +420,7 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 		assertEquals(
 			setOf("NAV 11-12.15B" to Mimetype.applicationSlashPdf, "NAV 11-12.15B" to Mimetype.applicationSlashJson),
 			mainDocuments.map { it.vedleggsnr to it.mimetype }.toSet(),
-			"The main document of a subsequent submission must not be converted to supplementary benefits XML",
+			"The main document of a subsequent submission must not be converted to supplemental benefit XML",
 		)
 		assertEquals(setOf("K2", "T4"), attachments.map { it.vedleggsnr }.toSet())
 		assertStoredNologinOwner(submissionId, TokenGenerator.subject, sender, null, VisningsType.ettersending)
