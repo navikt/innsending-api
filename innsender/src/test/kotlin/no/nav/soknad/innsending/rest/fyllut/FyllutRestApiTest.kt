@@ -973,6 +973,24 @@ class FyllutRestApiTest : ApplicationTest() {
 	}
 
 	@Test
+	fun `skal avvise innlogget innsending merket som ettersending`() {
+		val soknad = api.createSoknad(SkjemaDtoTestBuilder().build())
+			.assertSuccess()
+			.body
+
+		api.submitDigitalApplication(soknad, submissionType = SubmissionType.ettersending)
+			.assertHttpStatus(HttpStatus.BAD_REQUEST)
+			.assertErrorCode(ErrorCode.ILLEGAL_ARGUMENT)
+			.errorBody.let {
+				assertEquals("submissionType ettersending støttes ikke ved innlogget innsending", it.message)
+			}
+
+		verify(exactly = 0) {
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == soknad.innsendingsId }, any(), any(), any(), any(), any())
+		}
+	}
+
+	@Test
 	fun `skal avvise innsending dersom hverken avsender eller bruker er satt`() {
 		val soknad = api.createSoknad(SkjemaDtoTestBuilder().build())
 			.assertSuccess()

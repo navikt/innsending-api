@@ -356,14 +356,121 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 		assertStoredNologinOwner(innsendingsId, null, avsender, null)
 	}
 
-	private fun assertStoredNologinOwner(applicationId: String, requestUser: String?, sender: AvsenderDto, grantUserDigitalAccess: Boolean?) {
+	@Test
+	fun `skal sende inn uinnlogget ettersending som ettersending uten kjent original`() {
+		val innsendingId = UUID.randomUUID().toString()
+		val sender = AvsenderDto(navn = "Synthetic sender")
+		val legitimasjonFil = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = innsendingId)
+			.assertSuccess()
+			.body
+		val kursbevisFil = api.uploadNologinFileV2(vedleggId = "t4", innsendingId = innsendingId)
+			.assertSuccess()
+			.body
+		val legitimasjon = AttachmentDto(
+			attachmentCode = "K2",
+			label = "Norsk pass",
+			uploadStatus = OpplastingsStatusDto.LastetOpp,
+			fileIds = listOf(legitimasjonFil.id),
+		)
+		val kursbevis = AttachmentDto(
+			attachmentCode = "T4",
+			label = "Kursbevis",
+			uploadStatus = OpplastingsStatusDto.LastetOpp,
+			fileIds = listOf(kursbevisFil.id),
+		)
+
+		val response = api.submitNologinApplication(
+			innsendingId,
+			formNumber = "NAV 11-12.15B",
+			title = "Søknad om tilleggsstønad",
+			tema = "TSO",
+			avsender = sender,
+			attachments = listOf(legitimasjon, kursbevis),
+			mainDocumentAlt = """{"oppsummering":"Ettersending fra sendinn"}""".toByteArray(),
+			submissionType = SubmissionType.ettersending,
+		)
+			.assertSuccess()
+			.body
+
+		assertEquals("Søknad om tilleggsstønad", response.title)
+		assertNull(response.subsequentSubmissionDeadline)
+		assertNull(response.ettersendingsId)
+		assertNull(response.mainDocumentFileId)
+		assertEquals(
+			setOf("Norsk pass" to OpplastingsStatusDto.Innsendt, "Kursbevis" to OpplastingsStatusDto.Innsendt),
+			response.attachments?.map { it.label to it.uploadStatus }?.toSet(),
+		)
+
+		val slotSoknad = slot<DokumentSoknadDto>()
+		val slotVedleggsliste = slot<List<VedleggDto>>()
+		verify(timeout = 5000, exactly = 1) {
+			soknadsmottaker.sendInnSoknad(
+				capture(slotSoknad),
+				capture(slotVedleggsliste),
+				eq(sender),
+				eq(BrukerDto(id = TokenGenerator.subject, idType = BrukerDto.IdType.FNR)),
+				isNull(),
+				eq(AuthMode.UNAUTHENTICATED),
+			)
+		}
+		assertEquals(innsendingId, slotSoknad.captured.ettersendingsId, "Ettersending uten kjent original skal referere til seg selv")
+		assertEquals(VisningsType.ettersending, slotSoknad.captured.visningsType)
+
+		val (hoveddokumenter, vedlegg) = slotVedleggsliste.captured.partition { it.erHoveddokument }
+		assertEquals(
+			setOf("NAV 11-12.15B" to Mimetype.applicationSlashPdf, "NAV 11-12.15B" to Mimetype.applicationSlashJson),
+			hoveddokumenter.map { it.vedleggsnr to it.mimetype }.toSet(),
+			"Hoveddokumentet skal ikke konverteres til tilleggsstønad-XML ved ettersending",
+		)
+		assertEquals(setOf("K2", "T4"), vedlegg.map { it.vedleggsnr }.toSet())
+		assertStoredNologinOwner(innsendingId, TokenGenerator.subject, sender, null, VisningsType.ettersending)
+	}
+
+	@Test
+	fun `skal avvise uinnlogget ettersending uten andre opplastede vedlegg enn legitimasjonen`() {
+		val innsendingId = UUID.randomUUID().toString()
+		val legitimasjonFil = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = innsendingId)
+			.assertSuccess()
+			.body
+		val legitimasjon = AttachmentDto(
+			attachmentCode = "K2",
+			label = "Norsk pass",
+			uploadStatus = OpplastingsStatusDto.LastetOpp,
+			fileIds = listOf(legitimasjonFil.id),
+		)
+
+		api.submitNologinApplication(
+			innsendingId,
+			attachments = listOf(legitimasjon),
+			submissionType = SubmissionType.ettersending,
+		)
+			.assertHttpStatus(HttpStatus.BAD_REQUEST)
+			.assertErrorCode(ErrorCode.ILLEGAL_ARGUMENT)
+			.errorBody.let {
+				assertEquals("En uinnlogget ettersending må ha minst ett opplastet vedlegg i tillegg til legitimasjonen", it.message)
+			}
+		verify(exactly = 0) {
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == innsendingId }, any(), any(), any(), any(), any())
+		}
+
+		api.submitNologinApplication(innsendingId, attachments = listOf(legitimasjon))
+			.assertSuccess()
+	}
+
+	private fun assertStoredNologinOwner(
+		applicationId: String,
+		requestUser: String?,
+		sender: AvsenderDto,
+		grantUserDigitalAccess: Boolean?,
+		displayType: VisningsType = VisningsType.fyllUt,
+	) {
 		val expectedUser = requestUser?.let { BrukerDto(id = it, idType = BrukerDto.IdType.FNR) }
 		// Submitted no-login rows have no readable person GET. Await the commit before checking hidden state and absence of notifications.
 		await().atMost(Duration.ofSeconds(5)).untilAsserted {
 			val stored = storedApplications.findBySubmissionId(applicationId)
 			assertEquals(SoknadsStatus.Innsendt, stored.status)
 			assertEquals(AuthMode.UNAUTHENTICATED, stored.authMode)
-			assertEquals(VisningsType.fyllUt, stored.displayType)
+			assertEquals(displayType, stored.displayType)
 			assertTrue(stored.ownerIsSqlNull, "No-login ownership must remain SQL NULL")
 			assertNull(stored.owner)
 			assertTrue(stored.userId == requestUser, "The stored user identity must retain its request meaning")

@@ -106,6 +106,17 @@ components:
         grantUserDigitalAccess:
           type: boolean
           description: Grants the user digital access to the submitted journal post
+        submissionType:
+          $ref: "#/components/schemas/SubmissionType"
+
+    SubmissionType:
+      type: string
+      enum: [ "application", "ettersending" ]
+      default: application
+      description: |
+        Type innsending. Uten verdi behandles innsendingen som en søknad.
+        Verdien ettersending støttes bare ved uinnlogget innsending. Den arkiveres da som ettersending uten kjent original,
+        og alle vedlegg må være lastet opp. Minst ett vedlegg må ha en annen vedleggskode enn K2 (legitimasjon).
 
     ApplicationSubmissionResponse:
       type: object

@@ -1,9 +1,14 @@
 package no.nav.soknad.innsending.utils.validators
 
 import no.nav.soknad.innsending.exceptions.IllegalActionException
+import no.nav.soknad.innsending.model.AttachmentDto
 import no.nav.soknad.innsending.model.AvsenderDto
+import no.nav.soknad.innsending.model.OpplastingsStatusDto
+import no.nav.soknad.innsending.model.SubmissionType
 import no.nav.soknad.innsending.model.SubmitApplicationRequest
 import no.nav.soknad.innsending.util.validators.validerBrukerOgAvsender
+import no.nav.soknad.innsending.util.validators.validerVedleggVedUinnloggetEttersending
+import java.util.UUID
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
@@ -97,7 +102,57 @@ class SubmitApplicationRequestValidatorTest {
 		assertEquals("avsender.navn må oppgis når avsender.id og avsender.idType ikke er satt", exception.message)
 	}
 
-	private fun lagRequest(bruker: String? = null, avsender: AvsenderDto? = null) = SubmitApplicationRequest(
+	@Test
+	fun `skal godta ettersending med opplastet vedlegg i tillegg til legitimasjonen`() {
+		val request = lagRequest(
+			submissionType = SubmissionType.ettersending,
+			attachments = listOf(lagVedlegg("K2"), lagVedlegg("N6")),
+		)
+
+		assertDoesNotThrow {
+			request.validerVedleggVedUinnloggetEttersending()
+		}
+	}
+
+	@Test
+	fun `skal avvise ettersending uten opplastede vedlegg utenom legitimasjonen`() {
+		listOf(listOf(lagVedlegg("K2")), emptyList(), null).forEach { attachments ->
+			val exception = assertThrows<IllegalActionException> {
+				lagRequest(submissionType = SubmissionType.ettersending, attachments = attachments)
+					.validerVedleggVedUinnloggetEttersending()
+			}
+
+			assertEquals("En uinnlogget ettersending må ha minst ett opplastet vedlegg i tillegg til legitimasjonen", exception.message)
+		}
+	}
+
+	@Test
+	fun `skal avvise ettersending med vedlegg uten opplastede filer`() {
+		listOf(OpplastingsStatusDto.SendSenere, OpplastingsStatusDto.SendesAvAndre).forEach { status ->
+			val exception = assertThrows<IllegalActionException> {
+				lagRequest(
+					submissionType = SubmissionType.ettersending,
+					attachments = listOf(lagVedlegg("N6"), AttachmentDto(attachmentCode = "T4", label = "Kursbevis", uploadStatus = status)),
+				).validerVedleggVedUinnloggetEttersending()
+			}
+
+			assertEquals("Alle vedlegg i en uinnlogget ettersending må ha status LastetOpp", exception.message)
+		}
+	}
+
+	private fun lagVedlegg(attachmentCode: String) = AttachmentDto(
+		attachmentCode = attachmentCode,
+		label = attachmentCode,
+		uploadStatus = OpplastingsStatusDto.LastetOpp,
+		fileIds = listOf(UUID.randomUUID()),
+	)
+
+	private fun lagRequest(
+		bruker: String? = null,
+		avsender: AvsenderDto? = null,
+		submissionType: SubmissionType? = null,
+		attachments: List<AttachmentDto>? = null,
+	) = SubmitApplicationRequest(
 		formNumber = "NAV 11-12.12",
 		title = "Testskjema",
 		tema = "BIL",
@@ -106,5 +161,7 @@ class SubmitApplicationRequestValidatorTest {
 		mainDocumentAlt = byteArrayOf(2),
 		bruker = bruker,
 		avsender = avsender,
+		submissionType = submissionType,
+		attachments = attachments,
 	)
 }

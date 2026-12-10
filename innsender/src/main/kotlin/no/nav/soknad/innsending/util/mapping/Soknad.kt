@@ -19,6 +19,7 @@ import no.nav.soknad.innsending.util.models.hoveddokumentVariant
 import no.nav.soknad.innsending.util.models.sletteDato
 import no.nav.soknad.innsending.util.models.vedleggsListeUtenHoveddokument
 import no.nav.soknad.innsending.util.soknaddbdata.getSkjemaPath
+import no.nav.soknad.innsending.util.validators.skalArkiveresSomEttersending
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -190,6 +191,7 @@ fun mapTilSkjemaDto(dokumentSoknadDto: DokumentSoknadDto): SkjemaDto {
 
 fun SubmitApplicationRequest.toDokumentSoknadDto(innsendingsId: UUID, clientId: String): SoknadDbData {
 	val now = LocalDateTime.now()
+	val ettersending = skalArkiveresSomEttersending
 	return SoknadDbData(
 		id = null,
 		innsendingsid = innsendingsId.toString(),
@@ -202,10 +204,10 @@ fun SubmitApplicationRequest.toDokumentSoknadDto(innsendingsId: UUID, clientId: 
 		opprettetdato = now,
 		endretdato = now,
 		applikasjon = clientId,
-		ettersendingsid = null,
+		ettersendingsid = if (ettersending) innsendingsId.toString() else null,
 		innsendtdato = null,
 		visningssteg = null,
-		visningstype = VisningsType.fyllUt,
+		visningstype = if (ettersending) VisningsType.ettersending else VisningsType.fyllUt,
 		kanlasteoppannet = this.otherUploadAvailable,
 		forsteinnsendingsdato = null,
 		ettersendingsfrist = null,
