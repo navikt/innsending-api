@@ -7,6 +7,7 @@ import no.nav.soknad.innsending.supervision.InnsenderMetrics
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import kotlin.test.assertEquals
 
@@ -25,7 +26,10 @@ class AntivirusServiceTest {
 
 	@BeforeEach
 	fun setup() {
-		val restClient = RestClient.builder().baseUrl("${wireMock.baseUrl()}/antivirus").build()
+		val restClient = RestClient.builder()
+			.baseUrl("${wireMock.baseUrl()}/antivirus")
+			.requestFactory(SimpleClientHttpRequestFactory())
+			.build()
 		antivirusService = AntivirusService(restClient, InnsenderMetrics(PrometheusRegistry()))
 	}
 

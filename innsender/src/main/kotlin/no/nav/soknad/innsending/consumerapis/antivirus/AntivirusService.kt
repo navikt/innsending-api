@@ -5,6 +5,7 @@ import no.nav.soknad.innsending.supervision.InnsenderMetrics
 import no.nav.soknad.innsending.supervision.InnsenderOperation
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Profile
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
 import org.springframework.core.ParameterizedTypeReference
@@ -34,7 +35,10 @@ class AntivirusService(private val antivirusRestClient: RestClient, private val 
 						run {
 							if (response.statusCode.isError) {
 								logger.error("Feil ved scanning for virus av dokument ({})", response.statusCode)
-								listOf(ScanResult("Unknown", ClamAvResult.ERROR))
+								val error = if (response.statusCode.isSameCodeAs(HttpStatus.SERVICE_UNAVAILABLE)) {
+									runCatching { response.bodyTo(responseType)?.firstOrNull()?.error }.getOrNull()
+								} else null
+								listOf(ScanResult("Unknown", ClamAvResult.ERROR, error = error))
 							} else {
 								response.bodyTo(responseType) ?: listOf(ScanResult("Unknown", ClamAvResult.ERROR))
 							}
@@ -55,16 +59,16 @@ class AntivirusService(private val antivirusRestClient: RestClient, private val 
 
 			logger.info("Antivirus respons: $response")
 
-			val (filename, result) = response.first()
+			val (filename, result, virus, error) = response.first()
 
 			return when (result) {
 				ClamAvResult.OK -> AntivirusScanResult.OK
 				ClamAvResult.ERROR -> {
-					logger.warn("$filename kunne ikke skannes for virus")
+					logger.warn("$filename kunne ikke skannes for virus: ${error.orEmpty().ifBlank { "ukjent årsak" }}")
 					AntivirusScanResult.ERROR
 				}
 				ClamAvResult.FOUND -> {
-					logger.warn("$filename har virus")
+					logger.warn("$filename har virus: ${virus.orEmpty().ifBlank { "ukjent virus" }}")
 					AntivirusScanResult.FOUND
 				}
 

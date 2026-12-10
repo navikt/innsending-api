@@ -36,7 +36,7 @@ class RestClientOAuthConfig(
 	fun antivirusRestClient(restConfig: RestConfig): RestClient {
 		return RestClient.builder()
 			.baseUrl(restConfig.antivirusUrl)
-			.requestFactory(timeouts(readTimeoutMinutes = 2))
+			.requestFactory(timeouts(readTimeout = Duration.ofSeconds(100)))
 			.build()
 	}
 
@@ -116,12 +116,12 @@ class RestClientOAuthConfig(
 		RestClient.builder().baseUrl(restConfig.soknadsMottakerHost).build()
 
 	private fun timeouts(
-		readTimeoutMinutes: Long = defaultReadTimeout,
+		readTimeout: Duration = Duration.ofMinutes(defaultReadTimeout),
 		connectTimeoutSeconds: Long = defaultConnectTimeout
 	): ClientHttpRequestFactory {
 		val factory =
 			SimpleClientHttpRequestFactory()  // MERK: støtter ikke http.patch bruk eventuelt JdkClientHttpRequestFactory
-		factory.setReadTimeout(Duration.ofMinutes(readTimeoutMinutes))
+		factory.setReadTimeout(readTimeout)
 		factory.setConnectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
 		return factory
 	}

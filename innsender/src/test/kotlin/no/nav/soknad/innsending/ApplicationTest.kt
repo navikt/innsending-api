@@ -75,7 +75,6 @@ class ApplicationTest() {
 		fun properties(reg: DynamicPropertyRegistry) {
 			reg.add("wiremock.server.port") { wireMock.port().toString() }
 			reg.add("mock-oauth2-server.port") { TestMockOAuth2Server.port.toString() }
-			reg.add("antivirus.path") { "/antivirus/scan" }
 			reg.add("arena.path") { "/arena-api/api/v1/tilleggsstoenad/dagligreise.*" }
 			reg.add("arena-aktiviteter.path") { "/arena-api/api/v1/tilleggsstoenad/aktiviteter.*" }
 			reg.add("arena-maalgrupper.path") { "/arena-api/api/v1/maalgrupper.*" }
