@@ -12,11 +12,11 @@ private val avsenderIdRegex = Regex("""\d{9}""")
 private val brukerIdRegex = Regex("""\d{11}""")
 private const val IDENTITY_DOCUMENT_ATTACHMENT_CODE = "K2"
 
-val SubmitApplicationRequest.subsequentSubmission: Boolean
+val SubmitApplicationRequest.isSubsequentSubmission: Boolean
 	get() = submissionType == SubmissionType.subsequentSubmission
 
 fun SubmitApplicationRequest.validateAuthenticatedSubmissionType() {
-	if (subsequentSubmission) {
+	if (isSubsequentSubmission) {
 		throw IllegalActionException(
 			message = "submissionType ${SubmissionType.subsequentSubmission.value} is not supported for authenticated submissions",
 			errorCode = ErrorCode.ILLEGAL_ARGUMENT,
@@ -25,7 +25,7 @@ fun SubmitApplicationRequest.validateAuthenticatedSubmissionType() {
 }
 
 fun SubmitApplicationRequest.validateUnauthenticatedSubsequentSubmissionAttachments() {
-	if (!subsequentSubmission) return
+	if (!isSubsequentSubmission) return
 
 	val requestAttachments = attachments.orEmpty()
 	if (requestAttachments.any { it.uploadStatus != OpplastingsStatusDto.LastetOpp }) {
