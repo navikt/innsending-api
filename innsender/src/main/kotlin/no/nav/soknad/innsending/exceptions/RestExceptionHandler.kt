@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import no.nav.soknad.innsending.exceptions.utils.messageForLog
 import no.nav.soknad.innsending.model.RestErrorResponseDto
+import no.nav.soknad.innsending.model.SubmissionType
 import no.nav.soknad.innsending.security.TokenValidationOutcome
 import no.nav.soknad.innsending.service.config.annotation.ConfigVerificationException
 import org.apache.catalina.connector.ClientAbortException
@@ -12,6 +13,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
 import org.springframework.web.bind.annotation.ControllerAdvice
@@ -20,6 +22,7 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 import org.springframework.web.multipart.MultipartException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import tools.jackson.core.JacksonException
 import java.nio.charset.IllegalCharsetNameException
 import java.nio.charset.MalformedInputException
 import java.nio.charset.UnmappableCharacterException
@@ -115,6 +118,24 @@ class RestExceptionHandler {
 			), HttpStatus.BAD_REQUEST
 		)
 	}
+
+	@ExceptionHandler
+	fun httpMessageNotReadableException(exception: HttpMessageNotReadableException): ResponseEntity<RestErrorResponseDto> {
+		if (!exception.gjelderSubmissionType()) {
+			return generalException(exception)
+		}
+		return illegalActionException(
+			IllegalActionException(
+				message = "Ugyldig submissionType. Gyldige verdier er: ${SubmissionType.entries.joinToString { it.value }}",
+				errorCode = ErrorCode.ILLEGAL_ARGUMENT,
+			)
+		)
+	}
+
+	private fun HttpMessageNotReadableException.gjelderSubmissionType(): Boolean =
+		generateSequence(cause) { it.cause }
+			.filterIsInstance<JacksonException>()
+			.any { it.path.lastOrNull()?.propertyName == "submissionType" }
 
 	@ExceptionHandler
 	fun missingServletRequestPartException(
