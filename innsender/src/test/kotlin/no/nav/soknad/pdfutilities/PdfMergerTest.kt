@@ -50,6 +50,21 @@ class PdfMergerTest {
 	}
 
 	@Test
+	fun `merge signerte pdfer med gotenberg`() {
+		val pdfFiler = mutableListOf<ByteArray>()
+		val antallFiler = 2
+		val fil = Hjelpemetoder.getBytesFromFile("/signert_signed.pdf")
+		for (i in 0 until antallFiler) {
+			pdfFiler.add(fil)
+		}
+		val sideSum = antallFiler * (antallSider.finnAntallSider(fil) ?: 0)
+		val mergedPdf = pdfMerger.mergeWithGotenberg(pdfFiler)
+
+		val antallSider = antallSider.finnAntallSider(mergedPdf)
+		assertEquals(sideSum, antallSider)
+	}
+
+	@Test
 	fun `sjekk at mellomstore pdf filer konvert fra jpg blir merget`() {
 
 		val pdfFiler = mutableListOf<ByteArray>()
