@@ -111,12 +111,13 @@ components:
 
     SubmissionType:
       type: string
-      enum: [ "application", "ettersending" ]
+      enum: [ "application", "subsequentSubmission" ]
       default: application
       description: |
-        Type innsending. Uten verdi behandles innsendingen som en søknad.
-        Verdien ettersending støttes bare ved uinnlogget innsending. Den arkiveres da som ettersending uten kjent original,
-        og alle vedlegg må være lastet opp. Minst ett vedlegg må ha en annen vedleggskode enn K2 (legitimasjon).
+        Type of submission. A submission without a value is treated as an application.
+        The value subsequentSubmission is only supported for unauthenticated submissions. It is archived as a subsequent
+        submission without a known original, and every attachment must be uploaded. At least one attachment must have an
+        attachment code other than K2 (identity document).
 
     ApplicationSubmissionResponse:
       type: object

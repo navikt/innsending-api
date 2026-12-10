@@ -357,106 +357,106 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 	}
 
 	@Test
-	fun `skal sende inn uinnlogget ettersending som ettersending uten kjent original`() {
-		val innsendingId = UUID.randomUUID().toString()
+	fun `archives unauthenticated subsequent submission without a known original`() {
+		val submissionId = UUID.randomUUID().toString()
 		val sender = AvsenderDto(navn = "Synthetic sender")
-		val legitimasjonFil = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = innsendingId)
+		val identityDocumentFile = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = submissionId)
 			.assertSuccess()
 			.body
-		val kursbevisFil = api.uploadNologinFileV2(vedleggId = "t4", innsendingId = innsendingId)
+		val courseCertificateFile = api.uploadNologinFileV2(vedleggId = "t4", innsendingId = submissionId)
 			.assertSuccess()
 			.body
-		val legitimasjon = AttachmentDto(
+		val identityDocument = AttachmentDto(
 			attachmentCode = "K2",
-			label = "Norsk pass",
+			label = "Norwegian passport",
 			uploadStatus = OpplastingsStatusDto.LastetOpp,
-			fileIds = listOf(legitimasjonFil.id),
+			fileIds = listOf(identityDocumentFile.id),
 		)
-		val kursbevis = AttachmentDto(
+		val courseCertificate = AttachmentDto(
 			attachmentCode = "T4",
-			label = "Kursbevis",
+			label = "Course certificate",
 			uploadStatus = OpplastingsStatusDto.LastetOpp,
-			fileIds = listOf(kursbevisFil.id),
+			fileIds = listOf(courseCertificateFile.id),
 		)
 
 		val response = api.submitNologinApplication(
-			innsendingId,
+			submissionId,
 			formNumber = "NAV 11-12.15B",
-			title = "Søknad om tilleggsstønad",
+			title = "Application for supplementary benefits",
 			tema = "TSO",
 			avsender = sender,
-			attachments = listOf(legitimasjon, kursbevis),
-			mainDocumentAlt = """{"oppsummering":"Ettersending fra sendinn"}""".toByteArray(),
-			submissionType = SubmissionType.ettersending,
+			attachments = listOf(identityDocument, courseCertificate),
+			mainDocumentAlt = """{"summary":"Subsequent submission from sendinn"}""".toByteArray(),
+			submissionType = SubmissionType.subsequentSubmission,
 		)
 			.assertSuccess()
 			.body
 
-		assertEquals("Søknad om tilleggsstønad", response.title)
+		assertEquals("Application for supplementary benefits", response.title)
 		assertNull(response.subsequentSubmissionDeadline)
 		assertNull(response.ettersendingsId)
 		assertNull(response.mainDocumentFileId)
 		assertEquals(
-			setOf("Norsk pass" to OpplastingsStatusDto.Innsendt, "Kursbevis" to OpplastingsStatusDto.Innsendt),
+			setOf("Norwegian passport" to OpplastingsStatusDto.Innsendt, "Course certificate" to OpplastingsStatusDto.Innsendt),
 			response.attachments?.map { it.label to it.uploadStatus }?.toSet(),
 		)
 
-		val slotSoknad = slot<DokumentSoknadDto>()
-		val slotVedleggsliste = slot<List<VedleggDto>>()
+		val archivedApplication = slot<DokumentSoknadDto>()
+		val archivedDocuments = slot<List<VedleggDto>>()
 		verify(timeout = 5000, exactly = 1) {
 			soknadsmottaker.sendInnSoknad(
-				capture(slotSoknad),
-				capture(slotVedleggsliste),
+				capture(archivedApplication),
+				capture(archivedDocuments),
 				eq(sender),
 				eq(BrukerDto(id = TokenGenerator.subject, idType = BrukerDto.IdType.FNR)),
 				isNull(),
 				eq(AuthMode.UNAUTHENTICATED),
 			)
 		}
-		assertEquals(innsendingId, slotSoknad.captured.ettersendingsId, "Ettersending uten kjent original skal referere til seg selv")
-		assertEquals(VisningsType.ettersending, slotSoknad.captured.visningsType)
+		assertEquals(submissionId, archivedApplication.captured.ettersendingsId, "A subsequent submission without a known original must refer to itself")
+		assertEquals(VisningsType.ettersending, archivedApplication.captured.visningsType)
 
-		val (hoveddokumenter, vedlegg) = slotVedleggsliste.captured.partition { it.erHoveddokument }
+		val (mainDocuments, attachments) = archivedDocuments.captured.partition { it.erHoveddokument }
 		assertEquals(
 			setOf("NAV 11-12.15B" to Mimetype.applicationSlashPdf, "NAV 11-12.15B" to Mimetype.applicationSlashJson),
-			hoveddokumenter.map { it.vedleggsnr to it.mimetype }.toSet(),
-			"Hoveddokumentet skal ikke konverteres til tilleggsstønad-XML ved ettersending",
+			mainDocuments.map { it.vedleggsnr to it.mimetype }.toSet(),
+			"The main document of a subsequent submission must not be converted to supplementary benefits XML",
 		)
-		assertEquals(setOf("K2", "T4"), vedlegg.map { it.vedleggsnr }.toSet())
-		assertStoredNologinOwner(innsendingId, TokenGenerator.subject, sender, null, VisningsType.ettersending)
+		assertEquals(setOf("K2", "T4"), attachments.map { it.vedleggsnr }.toSet())
+		assertStoredNologinOwner(submissionId, TokenGenerator.subject, sender, null, VisningsType.ettersending)
 	}
 
 	@Test
-	fun `skal avvise uinnlogget ettersending uten andre opplastede vedlegg enn legitimasjonen`() {
-		val innsendingId = UUID.randomUUID().toString()
-		val legitimasjonFil = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = innsendingId)
+	fun `rejects unauthenticated subsequent submission without uploaded attachments other than the identity document`() {
+		val submissionId = UUID.randomUUID().toString()
+		val identityDocumentFile = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = submissionId)
 			.assertSuccess()
 			.body
-		val legitimasjon = AttachmentDto(
+		val identityDocument = AttachmentDto(
 			attachmentCode = "K2",
-			label = "Norsk pass",
+			label = "Norwegian passport",
 			uploadStatus = OpplastingsStatusDto.LastetOpp,
-			fileIds = listOf(legitimasjonFil.id),
+			fileIds = listOf(identityDocumentFile.id),
 		)
 
 		api.submitNologinApplication(
-			innsendingId,
-			attachments = listOf(legitimasjon),
-			submissionType = SubmissionType.ettersending,
+			submissionId,
+			attachments = listOf(identityDocument),
+			submissionType = SubmissionType.subsequentSubmission,
 		)
 			.assertHttpStatus(HttpStatus.BAD_REQUEST)
 			.assertErrorCode(ErrorCode.ILLEGAL_ARGUMENT)
 			.errorBody.let {
-				assertEquals("En uinnlogget ettersending må ha minst ett opplastet vedlegg i tillegg til legitimasjonen", it.message)
+				assertEquals("An unauthenticated subsequent submission must have at least one uploaded attachment in addition to the identity document", it.message)
 			}
 		verify(exactly = 0) {
-			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == innsendingId }, any(), any(), any(), any(), any())
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == submissionId }, any(), any(), any(), any(), any())
 		}
 
-		api.submitNologinApplication(innsendingId, attachments = listOf(legitimasjon))
+		api.submitNologinApplication(submissionId, attachments = listOf(identityDocument))
 			.assertSuccess()
 		verify(timeout = 5000, exactly = 1) {
-			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == innsendingId }, any(), any(), any(), any(), any())
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == submissionId }, any(), any(), any(), any(), any())
 		}
 	}
 

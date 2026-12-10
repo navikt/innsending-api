@@ -19,7 +19,7 @@ import no.nav.soknad.innsending.supervision.timer.Timed
 import no.nav.soknad.innsending.util.logging.CombinedLogger
 import no.nav.soknad.innsending.util.mapping.filmetadata.toDto
 import no.nav.soknad.innsending.util.validators.validerBrukerOgAvsender
-import no.nav.soknad.innsending.util.validators.validerVedleggVedUinnloggetEttersending
+import no.nav.soknad.innsending.util.validators.validateUnauthenticatedSubsequentSubmissionAttachments
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -114,7 +114,7 @@ class NologinApplicationRestApi(
         submitApplicationRequest: SubmitApplicationRequest
 	): ResponseEntity<ApplicationSubmissionResponse> {
 		submitApplicationRequest.validerBrukerOgAvsender()
-		submitApplicationRequest.validerVedleggVedUinnloggetEttersending()
+		submitApplicationRequest.validateUnauthenticatedSubsequentSubmissionAttachments()
 		val clientId = subjectHandler.getClientId()
 		val brukerId = submitApplicationRequest.bruker
 			?: submitApplicationRequest.avsender?.id?.let { "$it (avsender)" }

@@ -973,16 +973,16 @@ class FyllutRestApiTest : ApplicationTest() {
 	}
 
 	@Test
-	fun `skal avvise innlogget innsending merket som ettersending`() {
+	fun `rejects authenticated submission marked as subsequent submission`() {
 		val soknad = api.createSoknad(SkjemaDtoTestBuilder().build())
 			.assertSuccess()
 			.body
 
-		api.submitDigitalApplication(soknad, submissionType = SubmissionType.ettersending)
+		api.submitDigitalApplication(soknad, submissionType = SubmissionType.subsequentSubmission)
 			.assertHttpStatus(HttpStatus.BAD_REQUEST)
 			.assertErrorCode(ErrorCode.ILLEGAL_ARGUMENT)
 			.errorBody.let {
-				assertEquals("submissionType ettersending støttes ikke ved innlogget innsending", it.message)
+				assertEquals("submissionType subsequentSubmission is not supported for authenticated submissions", it.message)
 			}
 
 		verify(exactly = 0) {

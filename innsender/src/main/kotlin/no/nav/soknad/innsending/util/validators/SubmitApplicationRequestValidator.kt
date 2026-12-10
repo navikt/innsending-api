@@ -10,33 +10,33 @@ import no.nav.soknad.innsending.model.SubmitApplicationRequest
 private val whitespaceRegex = Regex("""\s""")
 private val avsenderIdRegex = Regex("""\d{9}""")
 private val brukerIdRegex = Regex("""\d{11}""")
-private const val LEGITIMASJON_VEDLEGGSNR = "K2"
+private const val IDENTITY_DOCUMENT_ATTACHMENT_CODE = "K2"
 
-val SubmitApplicationRequest.skalArkiveresSomEttersending: Boolean
-	get() = submissionType == SubmissionType.ettersending
+val SubmitApplicationRequest.subsequentSubmission: Boolean
+	get() = submissionType == SubmissionType.subsequentSubmission
 
-fun SubmitApplicationRequest.validerInnloggetInnsendingstype() {
-	if (skalArkiveresSomEttersending) {
+fun SubmitApplicationRequest.validateAuthenticatedSubmissionType() {
+	if (subsequentSubmission) {
 		throw IllegalActionException(
-			message = "submissionType ${SubmissionType.ettersending.value} støttes ikke ved innlogget innsending",
+			message = "submissionType ${SubmissionType.subsequentSubmission.value} is not supported for authenticated submissions",
 			errorCode = ErrorCode.ILLEGAL_ARGUMENT,
 		)
 	}
 }
 
-fun SubmitApplicationRequest.validerVedleggVedUinnloggetEttersending() {
-	if (!skalArkiveresSomEttersending) return
+fun SubmitApplicationRequest.validateUnauthenticatedSubsequentSubmissionAttachments() {
+	if (!subsequentSubmission) return
 
-	val vedlegg = attachments.orEmpty()
-	if (vedlegg.any { it.uploadStatus != OpplastingsStatusDto.LastetOpp }) {
+	val requestAttachments = attachments.orEmpty()
+	if (requestAttachments.any { it.uploadStatus != OpplastingsStatusDto.LastetOpp }) {
 		throw IllegalActionException(
-			message = "Alle vedlegg i en uinnlogget ettersending må ha status ${OpplastingsStatusDto.LastetOpp}",
+			message = "Every attachment in an unauthenticated subsequent submission must have status ${OpplastingsStatusDto.LastetOpp}",
 			errorCode = ErrorCode.ILLEGAL_ARGUMENT,
 		)
 	}
-	if (vedlegg.none { it.attachmentCode != LEGITIMASJON_VEDLEGGSNR }) {
+	if (requestAttachments.none { it.attachmentCode != IDENTITY_DOCUMENT_ATTACHMENT_CODE }) {
 		throw IllegalActionException(
-			message = "En uinnlogget ettersending må ha minst ett opplastet vedlegg i tillegg til legitimasjonen",
+			message = "An unauthenticated subsequent submission must have at least one uploaded attachment in addition to the identity document",
 			errorCode = ErrorCode.ILLEGAL_ARGUMENT,
 		)
 	}
