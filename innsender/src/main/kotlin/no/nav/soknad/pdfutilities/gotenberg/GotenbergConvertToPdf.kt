@@ -51,9 +51,14 @@ class GotenbergConvertToPdf(
 	}
 
 	override fun mergePdfs(fileName: String, docs: List<ByteArray>): ByteArray {
+		val properties = mapOf(
+			"dropSignatures" to "true",
+		)
+
 		val multipartBody = MultipartBodyBuilder().run {
 			docs.forEachIndexed { index, doc ->
 				part("files", ByteArrayMultipartFile("${index}-merge-${UUID.randomUUID()}.pdf", doc).resource)
+				properties.forEach{ part(it.key, it.value) }
 			}
 			build()
 		}
