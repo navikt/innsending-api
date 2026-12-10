@@ -3,6 +3,7 @@ package no.nav.soknad.innsending.service
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.innsending.model.ApplicationSubmissionResponse
+import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.SubmitApplicationRequest
 import no.nav.soknad.innsending.util.Constants.TRANSACTION_TIMEOUT
 import no.nav.soknad.innsending.util.mapping.createMainDocument
@@ -35,12 +36,17 @@ class NologinSoknadService(
 		repo.lagreVedlegg(dbSoknad.createMainDocument())
 		repo.lagreVedlegg(dbSoknad.createMainDocument(true))
 
+		val affectedUser = submitApplicationRequest.bruker?.let {
+			BrukerDto(id = it, idType = BrukerDto.IdType.FNR)
+		}
+
 		val result = innsendingService.preSubmitApplication(
 			soknadService.hentSoknad(dbSoknad.id!!),
 			submitApplicationRequest.mainDocument,
 			submitApplicationRequest.mainDocumentAlt,
 			submitApplicationRequest.attachments.sanitize(),
 			submitApplicationRequest.avsender,
+			affectedUser = affectedUser,
 			grantUserDigitalAccess = submitApplicationRequest.grantUserDigitalAccess,
 		)
 
