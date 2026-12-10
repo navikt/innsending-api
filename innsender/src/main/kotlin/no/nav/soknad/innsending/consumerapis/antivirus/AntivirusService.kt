@@ -28,7 +28,7 @@ class AntivirusService(private val antivirusRestClient: RestClient, private val 
 			val response =
 				antivirusRestClient
 					.put()
-					.uri("/scan")
+					.uri("/api/v2/scan")
 					.body(file)
 					.exchange { request, response ->
 						run {
