@@ -22,6 +22,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertNotNull
 import org.junit.jupiter.api.assertNull
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.http.HttpStatus
@@ -509,11 +512,12 @@ class InnsendingApiIntegrationTest: ApplicationTest()
 
 
 
-	@Test
-	fun `automatic subsequent submission preserves affected user and sender`() {
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = ["01011511621", "12345678901"])
+	fun `automatic subsequent submission preserves affected user and sender`(affectedUser: String?) {
 		val skjemanr = "NAV 10-07.54"
 		val skjematittel = "Søknad om servicehund"
-		val affectedUser = "01011511621"
 		val avsender = AvsenderDto(
 			id = "123456789",
 			idType = AvsenderDto.IdType.ORGNR,
@@ -656,9 +660,10 @@ class InnsendingApiIntegrationTest: ApplicationTest()
 		val innsendteDokumenter = capturedVedlegg[originalSubmissionIndex]
 		assertEquals(4, innsendteDokumenter.size)
 		assertTrue(innsendteDokumenter.all { it.mimetype != null })
-		assertEquals(affectedUser, capturedBrukere[originalSubmissionIndex]?.id)
+		val expectedBruker = affectedUser?.let { BrukerDto(id = it, idType = BrukerDto.IdType.FNR) }
+		assertEquals(expectedBruker, capturedBrukere[originalSubmissionIndex])
 		assertEquals(avsender, capturedAvsendere[originalSubmissionIndex])
-		assertEquals(affectedUser, capturedBrukere[subsequentSubmissionIndex]?.id)
+		assertEquals(expectedBruker, capturedBrukere[subsequentSubmissionIndex])
 		assertEquals(avsender, capturedAvsendere[subsequentSubmissionIndex])
 	}
 

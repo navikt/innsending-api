@@ -973,6 +973,24 @@ class FyllutRestApiTest : ApplicationTest() {
 	}
 
 	@Test
+	fun `skal avvise innsending dersom hverken avsender eller bruker er satt`() {
+		val soknad = api.createSoknad(SkjemaDtoTestBuilder().build())
+			.assertSuccess()
+			.body
+
+		api.submitDigitalApplication(soknad, bruker = null, avsender = null)
+			.assertHttpStatus(HttpStatus.BAD_REQUEST)
+			.assertErrorCode(ErrorCode.PROPERTY_NOT_SET)
+			.errorBody.let {
+				assertEquals("Hverken bruker eller avsender er satt", it.message)
+			}
+
+		verify(exactly = 0) {
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == soknad.innsendingsId }, any(), any(), any(), any())
+		}
+	}
+
+	@Test
 	fun `Skal redirecte ved eksisterende søknad gitt at force er false`() {
 		// Gitt
 		val dokumentSoknadDto = opprettSoknad(skjemanr = "NAV-redirect")
