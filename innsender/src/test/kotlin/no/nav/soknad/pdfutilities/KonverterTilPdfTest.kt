@@ -2,16 +2,18 @@ package no.nav.soknad.pdfutilities
 
 import no.nav.soknad.innsending.utils.Hjelpemetoder
 import no.nav.soknad.innsending.utils.builders.DokumentSoknadDtoTestBuilder
+import no.nav.soknad.testutils.assertPDFA
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import kotlin.test.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Disabled
 import java.io.File
+import kotlin.test.assertEquals
 
 class KonverterTilPdfTest {
 
@@ -38,15 +40,26 @@ class KonverterTilPdfTest {
 	}
 
 	@Test
+	fun `flat ut pdf med skrivbare felter`() {
+		val checkAndFormatPdf = CheckAndFormatPdf()
+
+		val pdf = Hjelpemetoder.getBytesFromFile("/skrivbar.pdf")
+		assertTrue(checkAndFormatPdf.harSkrivbareFelt(pdf))
+
+		val (flattenedPdf) = konverterTilPdf.tilPdf(pdf,soknadDto.innsendingsId!!, "pdf", "Annet", "nb-NO")
+		assertFalse(checkAndFormatPdf.harSkrivbareFelt(flattenedPdf))
+
+		assertPDFA(flattenedPdf)
+	}
+
+	@Test
 	fun verifiserKonverteringAvJpg() {
 		val jpg = Hjelpemetoder.getBytesFromFile("/2MbJpg.jpg")
 
 		val (pdf, antallSider) = konverterTilPdf.tilPdf(jpg, soknadDto.innsendingsId!!, ".jpg", "Annet", "nb-NO")
 		assertEquals(1, antallSider)
 
-		val validation = VeraPDFValidator().validatePdf(pdf)
-
-		assertTrue(validation.isPdfACompliant)
+		assertPDFA(pdf)
 	}
 
 	@Test
@@ -60,9 +73,7 @@ class KonverterTilPdfTest {
 		assertEquals(1, antallSider)
 		assertTrue(harSynligInnhold(pdf))
 
-		val validation = VeraPDFValidator().validatePdf(pdf)
-
-		assertTrue(validation.isPdfACompliant)
+		assertPDFA(pdf)
 	}
 
 	@Test
@@ -76,9 +87,7 @@ class KonverterTilPdfTest {
 		assertEquals(1, antallSider)
 		assertTrue(harSynligInnhold(pdf))
 
-		val validation = VeraPDFValidator().validatePdf(pdf)
-
-		assertTrue(validation.isPdfACompliant)
+		assertPDFA(pdf)
 	}
 
 
@@ -98,9 +107,7 @@ class KonverterTilPdfTest {
 		println("Tid til konvertering av txtFil = ${ferdig - start}")
 		assertEquals(11, antallSider)
 
-		val validation = VeraPDFValidator().validatePdf(pdf)
-
-		assertTrue(validation.isPdfACompliant)
+		assertPDFA(pdf)
 	}
 
 
@@ -121,9 +128,7 @@ class KonverterTilPdfTest {
 		println("Tid til konvertering av txtFil = ${ferdig - start}")
 		assertEquals(2, antallSider)
 
-		val validation = VeraPDFValidator().validatePdf(pdf)
-
-		assertTrue(validation.isPdfACompliant)
+		assertPDFA(pdf)
 	}
 
 
@@ -143,9 +148,7 @@ class KonverterTilPdfTest {
 		println("Tid til konvertering av txtFil = ${ferdig - start}")
 		assertEquals(13, antallSider)
 
-		val validation = VeraPDFValidator().validatePdf(pdf)
-
-		assertTrue(validation.isPdfACompliant)
+		assertPDFA(pdf)
 	}
 
 

@@ -2,7 +2,6 @@ package no.nav.soknad.pdfutilities
 
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
-import no.nav.soknad.innsending.model.DokumentSoknadDto
 import no.nav.soknad.pdfutilities.FiltypeSjekker.Companion.imageFileTypes
 import no.nav.soknad.pdfutilities.FiltypeSjekker.Companion.officeFileTypes
 import no.nav.soknad.pdfutilities.FiltypeSjekker.Companion.textTypes
@@ -11,7 +10,7 @@ import org.apache.pdfbox.pdmodel.PDDocument
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.io.ByteArrayOutputStream
-import java.util.*
+import java.util.UUID
 
 
 @Service
@@ -34,7 +33,7 @@ class KonverterTilPdf(
 		logger.info("$innsendingId: Skal konvertere filtype=$filtype til PDF")
 
 		return if ("pdf".equals(filtype, ignoreCase = true)) {
-			checkAndFormatPDF(fil)
+			checkAndFormatPDF(genererFilnavn(innsendingId, ".pdf"), fil)
 		} else if (officeFileTypes.keys.contains(filtype)) {
 			createPDFFromOfficeDoc(genererFilnavn(innsendingId, filtype), fil, tittel, spraak ?: "nb-NO")
 		} else if (imageFileTypes.keys.contains(filtype)) {
@@ -49,9 +48,17 @@ class KonverterTilPdf(
 		}
 	}
 
-	private fun checkAndFormatPDF(fil: ByteArray): Pair<ByteArray, Int> {
+	private fun checkAndFormatPDF(filnavn: String, fil: ByteArray): Pair<ByteArray, Int> {
+
 		val antallSider = AntallSider().finnAntallSider(fil) ?: 0
-		return Pair(CheckAndFormatPdf().flatUtPdf(pdfMerger, fil, antallSider), antallSider) // Bare hvis inneholder formfields?
+
+		val pdf = if (CheckAndFormatPdf().harSkrivbareFelt(fil)) {
+			pdfConverter.flattenPdf(filnavn, fil)
+		} else {
+			fil
+		}
+
+		return Pair(pdf, antallSider)
 	}
 
 	private fun genererFilnavn(innsendingId: String, filtype:String): String {

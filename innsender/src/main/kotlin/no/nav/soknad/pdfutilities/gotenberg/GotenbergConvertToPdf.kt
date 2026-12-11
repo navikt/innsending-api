@@ -26,6 +26,7 @@ class GotenbergConvertToPdf(
 	companion object GotenbergConsts {
 		private const val LIBRE_OFFICE_ROUTE = "/forms/libreoffice/convert"
 		private const val PDF_MERGE_ROUTE = "/forms/pdf/merge"
+		private const val PDF_FLATTEN_ROUTE = "/forms/pdf/flatten-form"
 		private const val GOTENBERG_TRACE_HEADER = "gotenberg-trace"
 	}
 
@@ -69,6 +70,20 @@ class GotenbergConvertToPdf(
 		logger.debug("Tid brukt på å slå sammen filer=$tidsbruk")
 
 		return merged
+	}
+
+	override fun flattenPdf(fileName: String, pdf: ByteArray): ByteArray {
+		val properties = mapOf(
+			"dropSignatures" to "true",
+		)
+
+		val multipartBody = MultipartBodyBuilder().run {
+			part("files", ByteArrayMultipartFile(fileName, pdf).resource)
+			properties.forEach{ part(it.key, it.value) }
+			build()
+		}
+
+		return convertFileRequest(fileName, multipartBody, PDF_FLATTEN_ROUTE)
 	}
 
 	private fun convertFileRequest(

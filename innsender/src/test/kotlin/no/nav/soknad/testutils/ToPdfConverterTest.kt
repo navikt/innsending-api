@@ -21,4 +21,8 @@ class ToPdfConverterTest : FileToPdfInterface {
 		return toPdf(fileName, docs.first())
 	}
 
+	override fun flattenPdf(fileName: String, pdf: ByteArray): ByteArray {
+		return toPdf(fileName, pdf)
+	}
+
 }
