@@ -1,12 +1,10 @@
 package no.nav.soknad.innsending.consumerapis.antivirus
 
-import com.fasterxml.jackson.annotation.JsonAlias
-
 data class ScanResult(
-	@JsonAlias("Filename")
 	val filename: String,
-	@JsonAlias("Result")
-	val result: ClamAvResult
+	val result: ClamAvResult,
+	val virus: String? = null,
+	val error: String? = null,
 )
 
 enum class ClamAvResult {
