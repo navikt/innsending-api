@@ -2,12 +2,17 @@ package no.nav.soknad.innsending.rest.sendinn
 
 import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.clearAllMocks
+import io.mockk.every
 import io.mockk.verify
 import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.soknad.innsending.ApplicationTest
+import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusInterface
+import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusScanResult
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.model.*
+import no.nav.soknad.innsending.service.AntivirusScanMode
 import no.nav.soknad.innsending.service.FilService
+import no.nav.soknad.innsending.service.fillager.FileStorageNamespace
 import no.nav.soknad.innsending.supervision.InnsenderMetrics
 import no.nav.soknad.innsending.utils.ApiWebClient
 import no.nav.soknad.innsending.utils.Hjelpemetoder
@@ -37,6 +42,9 @@ class FilRestApiTest : ApplicationTest() {
 
 	@MockkSpyBean
 	private lateinit var filService: FilService
+
+	@MockkSpyBean
+	private lateinit var antivirus: AntivirusInterface
 
 	@LocalServerPort
 	var serverPort: Int = 0
@@ -106,6 +114,14 @@ class FilRestApiTest : ApplicationTest() {
 
 		assertEquals(2.0, filePages.collect().dataPoints[0].sum)
 		assertEquals(2*7187.0, fileSize.collect().dataPoints[0].sum)
+		assertEquals(
+			2.0,
+			innsenderMetrics.getAntivirusScanCounter(
+				FileStorageNamespace.DIGITAL.value,
+				AntivirusScanMode.SYNCHRONOUS.value,
+				AntivirusScanResult.OK.metricValue,
+			)
+		)
 
 		slettFilOgValider(token, soknadDto, vedleggN6.id!!, opplastetFilDto!!.id!!, OpplastingsStatusDto.LastetOpp )
 		slettFilOgValider(token, soknadDto, vedleggN6.id!!, opplastetFilDto2!!.id!!, OpplastingsStatusDto.IkkeValgt )
@@ -340,6 +356,36 @@ class FilRestApiTest : ApplicationTest() {
 			.assertErrorCode(ErrorCode.FILE_CANNOT_BE_READ)
 
 		assertVedleggIkkeValgt(soknadDto.innsendingsId!!, vedleggN6.id!!)
+	}
+
+	@Test
+	fun `avviser fil nar synkron antivirussjekk finner virus`() {
+		val soknadDto = opprettEnSoknad(defaultSkjemanr, "nb_NO", listOf("N6", "W2"))
+		val vedleggN6 = soknadDto.vedleggsListe.first { it.vedleggsnr == "N6" }
+		every { antivirus.scan(any()) } returns AntivirusScanResult.FOUND
+		clearAllMocks(answers = false)
+
+		api.uploadFile(
+			soknadDto.innsendingsId!!,
+			vedleggN6.id!!,
+			Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"),
+			fileName = "litenPdf.pdf",
+		)
+			.assertHttpStatus(HttpStatus.BAD_REQUEST)
+			.assertErrorCode(ErrorCode.VIRUS_SCAN_FAILED)
+
+		assertVedleggIkkeValgt(soknadDto.innsendingsId!!, vedleggN6.id!!)
+		verify(exactly = 0) {
+			filService.lagreFil(any<DokumentSoknadDto>(), any<FilDto>(), any<Boolean>())
+		}
+		assertEquals(
+			1.0,
+			innsenderMetrics.getAntivirusScanCounter(
+				FileStorageNamespace.DIGITAL.value,
+				AntivirusScanMode.SYNCHRONOUS.value,
+				AntivirusScanResult.FOUND.metricValue,
+			)
+		)
 	}
 
 	private fun assertVedleggIkkeValgt(innsendingsId: String, vedleggsId: Long) {
