@@ -5,6 +5,7 @@ import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.LospostDto
 import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.OpplastingsStatus
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
@@ -64,6 +65,7 @@ class LospostService(
 				brukertype = BrukerDto.IdType.FNR,
 				avsender = avsender,
 				owner = ApplicationOwner.person(brukerId),
+				authMode = AuthMode.AUTHENTICATED,
 			)
 		)
 		val vedlegg = repo.lagreVedlegg(

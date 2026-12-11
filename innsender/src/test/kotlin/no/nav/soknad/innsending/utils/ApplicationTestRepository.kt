@@ -3,9 +3,12 @@ package no.nav.soknad.innsending.utils
 import com.fasterxml.jackson.databind.ObjectMapper
 import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
+import no.nav.soknad.innsending.model.VisningsType
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
 import no.nav.soknad.innsending.repository.domain.utils.ApplicationOwnerConverter
+import no.nav.soknad.innsending.repository.domain.utils.AuthModeAttributeConverter
 import no.nav.soknad.innsending.repository.domain.utils.AvsenderDtoConverter
 import no.nav.soknad.innsending.repository.domain.utils.BrukerDtoConverter
 import no.nav.soknad.innsending.repository.domain.utils.SoknadsStatusAttributeConverter
@@ -21,6 +24,7 @@ class ApplicationTestRepository(
 	private val userConverter = BrukerDtoConverter(objectMapper)
 	private val senderConverter = AvsenderDtoConverter(objectMapper)
 	private val statusConverter = SoknadsStatusAttributeConverter()
+	private val authModeConverter = AuthModeAttributeConverter()
 
 	fun deleteApplications(submissionIds: List<String>) {
 		submissionIds.forEach { id ->
@@ -43,7 +47,8 @@ class ApplicationTestRepository(
 	fun findBySubmissionId(submissionId: String): StoredApplication {
 		val applications = jdbcTemplate.query(
 			"""SELECT owner, owner IS NULL AS owner_is_sql_null, status, brukerid,
-				affecteduser, affecteduser IS NULL AS affected_user_is_sql_null, avsender, grantuserdigitalaccess
+				affecteduser, affecteduser IS NULL AS affected_user_is_sql_null, avsender, grantuserdigitalaccess,
+				auth_mode, visningstype
 				FROM soknad WHERE innsendingsid = ?""",
 			{ row, _ ->
 				StoredApplication(
@@ -57,6 +62,8 @@ class ApplicationTestRepository(
 					affectedUserIsSqlNull = row.getBoolean("affected_user_is_sql_null"),
 					sender = senderConverter.convertToEntityAttribute(row.getString("avsender")),
 					grantUserDigitalAccess = row.getObject("grantuserdigitalaccess", Boolean::class.javaObjectType),
+					authMode = authModeConverter.convertToEntityAttribute(row.getString("auth_mode")),
+					displayType = row.getString("visningstype")?.toInt()?.let { VisningsType.entries[it] },
 				)
 			},
 			submissionId,
@@ -74,9 +81,11 @@ data class StoredApplication(
 	val affectedUserIsSqlNull: Boolean,
 	val sender: AvsenderDto?,
 	val grantUserDigitalAccess: Boolean?,
+	val authMode: AuthMode,
+	val displayType: VisningsType?,
 ) {
 	override fun toString(): String =
 		"StoredApplication(owner=***, ownerIsSqlNull=$ownerIsSqlNull, status=$status, " +
 			"userId=***, affectedUser=***, affectedUserIsSqlNull=$affectedUserIsSqlNull, " +
-			"sender=***, grantUserDigitalAccess=$grantUserDigitalAccess)"
+			"sender=***, grantUserDigitalAccess=$grantUserDigitalAccess, authMode=$authMode, displayType=$displayType)"
 }

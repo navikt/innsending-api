@@ -6,8 +6,12 @@ import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.consumerapis.pdl.PdlAPI
 import no.nav.soknad.innsending.consumerapis.pdl.dto.IdentDto
 import no.nav.soknad.innsending.consumerapis.pdl.dto.PersonDto
+import no.nav.soknad.innsending.model.AvsenderDto
+import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.VedleggDto
+import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.OpplastingsStatus
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.FilDbData
@@ -52,7 +56,7 @@ class TempCleanupArchiveFailureTest : ApplicationTest() {
 
 	@BeforeEach
 	fun setup() {
-		every { soknadsmottaker.sendInnSoknad(any(), any(), any(), any()) } returns Unit
+		every { soknadsmottaker.sendInnSoknad(any(), any(), any(), any(), any(), any()) } returns Unit
 		every { pdlInterface.hentPersonIdents(any()) } returns listOf(IdentDto("123456789", "FOLKEREGISTERIDENT", false))
 		every { pdlInterface.hentPersonData(any()) } returns PersonDto("123456789", "Fornavn", null, "Etternavn")
 		every { subjectHandler.getClientId() } returns "application"
@@ -102,7 +106,59 @@ class TempCleanupArchiveFailureTest : ApplicationTest() {
 		verify(exactly = 0) { soknadsmottaker.sendInnSoknad(match { it.innsendingsId == innsendingsId }, any(), any(), any()) }
 	}
 
-	private fun opprettInnsendtSoknad(): String {
+	@Test
+	fun `bruker brukerid ved resending av historisk uinnlogget soknad med avsender, men ikke innlogget`() {
+		val uinnloggetId = opprettInnsendtSoknad(
+			avsenderId = "123456789",
+			avsenderType = AvsenderDto.IdType.ORGNR,
+			visningsType = VisningsType.fyllUt,
+			authMode = AuthMode.UNAUTHENTICATED,
+		)
+		val innloggetId = opprettInnsendtSoknad(
+			avsenderId = "123456789",
+			avsenderType = AvsenderDto.IdType.ORGNR,
+			visningsType = VisningsType.fyllUt,
+			authMode = AuthMode.AUTHENTICATED,
+		)
+		simulerArkiveringsRespons(uinnloggetId, ArkiveringsStatus.ArkiveringFeilet)
+		simulerArkiveringsRespons(innloggetId, ArkiveringsStatus.ArkiveringFeilet)
+
+		val job = TempCleanupArchiveFailure(
+			repo = repo,
+			soknadService = soknadService,
+			mottakerApi = soknadsmottaker,
+			innsendingsids = "$uinnloggetId,$innloggetId",
+		)
+		job.fixAttachmentStatusAndResubmit()
+
+		verify(exactly = 1) {
+			soknadsmottaker.sendInnSoknad(
+				match { it.innsendingsId == uinnloggetId },
+				any(),
+				any(),
+				eq(BrukerDto(id = "12345678901", idType = BrukerDto.IdType.FNR)),
+				any(),
+				eq(AuthMode.UNAUTHENTICATED),
+			)
+		}
+		verify(exactly = 1) {
+			soknadsmottaker.sendInnSoknad(
+				match { it.innsendingsId == innloggetId },
+				any(),
+				any(),
+				isNull(),
+				any(),
+				eq(AuthMode.AUTHENTICATED),
+			)
+		}
+	}
+
+	private fun opprettInnsendtSoknad(
+		avsenderId: String? = null,
+		avsenderType: AvsenderDto.IdType? = null,
+		visningsType: VisningsType = VisningsType.fyllUt,
+		authMode: AuthMode = AuthMode.AUTHENTICATED,
+	): String {
 		val soknad = repositoryUtils.lagreSoknad(
 			SoknadDbDataTestBuilder(
 				skjemanr = "NAV 55-00.60",
@@ -110,6 +166,10 @@ class TempCleanupArchiveFailureTest : ApplicationTest() {
 				spraak = "nb",
 				innsendingsId = UUID.randomUUID().toString(),
 				status = SoknadsStatus.Innsendt,
+				avsenderId = avsenderId,
+				avsenderType = avsenderType,
+				visningsType = visningsType,
+				authMode = authMode,
 			).build()
 		)
 		val vedleggsnrMedFil = "V1"

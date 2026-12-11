@@ -4,8 +4,8 @@ import no.nav.soknad.innsending.consumerapis.soknadsmottaker.MottakerInterface
 import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.OpplastingsStatusDto
-import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.OpplastingsStatus
 import no.nav.soknad.innsending.service.RepositoryUtils
 import no.nav.soknad.innsending.service.SoknadService
@@ -69,10 +69,10 @@ class TempCleanupArchiveFailure(
 					idType = AvsenderDto.IdType.FNR,
 				)
 				val bruker = soknadDb.affecteduser ?: soknadDb.brukerid
-					?.takeIf { soknadDb.avsender == null || soknadDb.visningstype == VisningsType.nologin }
+					?.takeIf { soknadDb.avsender == null || soknadDb.authMode == AuthMode.UNAUTHENTICATED }
 					?.let { BrukerDto(id = it, idType = BrukerDto.IdType.FNR) }
 
-				mottakerApi.sendInnSoknad(soknadDto, vedleggTilInnsending, avsender, bruker, soknadDb.grantuserdigitalaccess)
+				mottakerApi.sendInnSoknad(soknadDto, vedleggTilInnsending, avsender, bruker, soknadDb.grantuserdigitalaccess, soknadDb.authMode)
 				logger.info("$innsendingsId: sendt inn på nytt med ${vedleggTilInnsending.size} dokument(er)")
 			} catch (ex: Exception) {
 				logger.error("$innsendingsId: feilet ved oppdatering og resending av søknad", ex)

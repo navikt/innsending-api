@@ -4,6 +4,7 @@ import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.DokumentSoknadDto
 import no.nav.soknad.innsending.model.VedleggDto
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import org.springframework.resilience.annotation.Retryable
 
 interface MottakerInterface {
@@ -20,5 +21,6 @@ interface MottakerInterface {
 		avsenderDto: AvsenderDto,
 		brukerDto: BrukerDto? = null,
 		grantUserDigitalAccess: Boolean? = null,
+		authMode: AuthMode = AuthMode.AUTHENTICATED,
 	)
 }

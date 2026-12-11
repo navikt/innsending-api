@@ -5,7 +5,7 @@ import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.DokumentSoknadDto
 import no.nav.soknad.innsending.model.VedleggDto
-import no.nav.soknad.innsending.model.VisningsType
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.util.mapping.translate
 import no.nav.soknad.innsending.util.maskerFnr
 import org.slf4j.LoggerFactory
@@ -38,13 +38,13 @@ class MottakerAPITest : MottakerInterface, HealthRequestInterface {
 		avsenderDto: AvsenderDto,
 		brukerDto: BrukerDto?,
 		grantUserDigitalAccess: Boolean?,
+		authMode: AuthMode,
 	) {
-		if (soknadDto.visningsType == VisningsType.nologin) {
-			val innsending = translate(soknadDto, vedleggsListe, avsenderDto, brukerDto, grantUserDigitalAccess)
+		val innsending = translate(soknadDto, vedleggsListe, avsenderDto, brukerDto, grantUserDigitalAccess, authMode)
+		if (authMode == AuthMode.UNAUTHENTICATED) {
 			logger.info("${soknadDto.innsendingsId}: klar til å sende inn (nologin)\n${maskerFnr(innsending)}")
 		} else {
-			val soknad = translate(soknadDto, vedleggsListe, avsenderDto, brukerDto, grantUserDigitalAccess)
-			logger.info("${soknadDto.innsendingsId}: klar til å sende inn\n${maskerFnr(soknad)}")
+			logger.info("${soknadDto.innsendingsId}: klar til å sende inn\n${maskerFnr(innsending)}")
 		}
 	}
 

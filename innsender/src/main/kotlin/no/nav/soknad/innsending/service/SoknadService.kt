@@ -5,6 +5,7 @@ import no.nav.soknad.innsending.exceptions.ExceptionHelper
 import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.HendelseType
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
@@ -52,6 +53,7 @@ class SoknadService(
 					dokumentSoknadDto,
 					innsendingsId,
 					owner = dokumentSoknadDto.brukerId?.let { ApplicationOwner.person(it) },
+					authMode = AuthMode.AUTHENTICATED,
 				)
 			)
 			val soknadsid = savedSoknadDbData.id
@@ -136,7 +138,7 @@ class SoknadService(
 		affectedUser: BrukerDto?,
 		avsender: AvsenderDto? = null,
 		grantUserDigitalAccess: Boolean?,
-	): DokumentSoknadDto {
+	): Pair<DokumentSoknadDto, AuthMode> {
 		val soknadDbData = repo.hentSoknadDbForUpdate(innsendingsId)
 		if (!(soknadDbData.status == SoknadsStatus.Opprettet || soknadDbData.status == SoknadsStatus.Utfylt)) {
 			throw IllegalActionException("$innsendingsId: Kan ikke sende inn søknad når status er ${soknadDbData.status}")
@@ -151,7 +153,7 @@ class SoknadService(
 				grantuserdigitalaccess = grantUserDigitalAccess.takeIf { it == true },
 			)
 		)
-		return vedleggService.hentAlleVedlegg(submittedSoknad, innsendingsId)
+		return Pair(vedleggService.hentAlleVedlegg(submittedSoknad, innsendingsId), submittedSoknad.authMode)
 	}
 
 	fun prepareSubmitDokumenter(innsendingsId: String, innsendteVedlegg: List<VedleggDto>): DokumentSoknadDto {
@@ -181,14 +183,15 @@ class SoknadService(
 	fun slettSoknadAvBruker(dokumentSoknadDto: DokumentSoknadDto) {
 		val operation = InnsenderOperation.SLETT.name
 		val innsendingsId = dokumentSoknadDto.innsendingsId!!
-		val currentSoknad = vedleggService.hentAlleVedlegg(repo.hentSoknadDbForUpdate(innsendingsId), innsendingsId)
+		val storedApplication = repo.hentSoknadDbForUpdate(innsendingsId)
+		val currentSoknad = vedleggService.hentAlleVedlegg(storedApplication, innsendingsId)
 
 		// slett vedlegg og soknad
 		if (!currentSoknad.kanGjoreEndringer)
 			throw IllegalActionException("Det kan ikke gjøres endring på en slettet eller innsendt søknad. Søknad ${currentSoknad.innsendingsId} kan ikke slettes da den er innsendt eller slettet")
 
 		fileStorage.delete(
-			currentSoknad.getFileStorageNamespace(),
+			storedApplication.getFileStorageNamespace(),
 			currentSoknad.innsendingsId!!.toUUID(),
 		)
 		currentSoknad.vedleggsListe.filter { it.id != null }.forEach { vedleggService.slettVedleggOgDensFiler(it) }
@@ -215,7 +218,7 @@ class SoknadService(
 
 		dokumentSoknadDto.vedleggsListe.filter { it.id != null }.forEach { repo.slettFilerForVedlegg(it.id!!) }
 		fileStorage.delete(
-			dokumentSoknadDto.getFileStorageNamespace(),
+			storedApplication.getFileStorageNamespace(),
 			innsendingsId.toUUID(),
 			permanent = true
 		)
@@ -228,11 +231,11 @@ class SoknadService(
 
 	@Transactional
 	fun slettSoknadPermanent(innsendingsId: String) {
-
-		val dokumentSoknadDto = hentSoknad(innsendingsId)
+		val storedApplication = repo.hentSoknadDb(innsendingsId)
+		val dokumentSoknadDto = vedleggService.hentAlleVedlegg(storedApplication, innsendingsId)
 		dokumentSoknadDto.vedleggsListe.filter { it.id != null }.forEach { repo.slettFilerForVedlegg(it.id!!) }
 		fileStorage.delete(
-			dokumentSoknadDto.getFileStorageNamespace(),
+			storedApplication.getFileStorageNamespace(),
 			innsendingsId.toUUID(),
 			permanent = true
 		)

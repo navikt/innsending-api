@@ -8,6 +8,7 @@ import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.brukernotifikasjon.BrukernotifikasjonPublisher
 import no.nav.soknad.innsending.model.*
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.models.SoknadDbData
 import no.nav.soknad.innsending.service.RepositoryUtils
 import no.nav.soknad.innsending.service.config.ConfigDefinition
@@ -939,6 +940,7 @@ class InnsendingApiIntegrationTest: ApplicationTest()
 				capture(slotAvsender),
 				captureNullable(slotBruker),
 				captureNullable(slotGrantUserDigitalAccess),
+				eq(AuthMode.UNAUTHENTICATED),
 			)
 		}
 

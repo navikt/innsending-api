@@ -1,8 +1,8 @@
 package no.nav.soknad.innsending.supervision
 
 import no.nav.soknad.innsending.cleanup.LeaderSelection
-import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.SoknadRepository
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.service.config.ConfigDefinition
 import no.nav.soknad.innsending.service.config.ConfigService
 import no.nav.soknad.innsending.service.config.utils.dto.getLongValue
@@ -35,7 +35,7 @@ class NologinSupervision(
 					val maxSubmissions = configService.getConfig(ConfigDefinition.NOLOGIN_MAX_SUBMISSIONS_COUNT).getLongValue()
 
 					val since = LocalDateTime.now().minusMinutes(minutes)
-					val count = soknadRepository.countRecentlySubmitted(VisningsType.nologin, since)
+					val count = soknadRepository.countRecentlySubmitted(AuthMode.UNAUTHENTICATED, since)
 					logger.debug("Number of nologin submissions in the last $minutes minutes: $count (max is $maxSubmissions)")
 					if (count > maxSubmissions) {
 						logger.error("Disabling nologin due to high number of recent submissions ($count in the last $minutes minutes, max is $maxSubmissions).")
