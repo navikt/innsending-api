@@ -1,9 +1,14 @@
 package no.nav.soknad.innsending.utils.validators
 
 import no.nav.soknad.innsending.exceptions.IllegalActionException
+import no.nav.soknad.innsending.model.AttachmentDto
 import no.nav.soknad.innsending.model.AvsenderDto
+import no.nav.soknad.innsending.model.OpplastingsStatusDto
+import no.nav.soknad.innsending.model.SubmissionType
 import no.nav.soknad.innsending.model.SubmitApplicationRequest
 import no.nav.soknad.innsending.util.validators.validerBrukerOgAvsender
+import no.nav.soknad.innsending.util.validators.validateUnauthenticatedSubsequentSubmissionAttachments
+import java.util.UUID
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.assertThrows
@@ -97,7 +102,57 @@ class SubmitApplicationRequestValidatorTest {
 		assertEquals("avsender.navn må oppgis når avsender.id og avsender.idType ikke er satt", exception.message)
 	}
 
-	private fun lagRequest(bruker: String? = null, avsender: AvsenderDto? = null) = SubmitApplicationRequest(
+	@Test
+	fun `accepts subsequent submission with an uploaded attachment in addition to the identity document`() {
+		val request = lagRequest(
+			submissionType = SubmissionType.subsequentSubmission,
+			attachments = listOf(createUploadedAttachment("K2"), createUploadedAttachment("N6")),
+		)
+
+		assertDoesNotThrow {
+			request.validateUnauthenticatedSubsequentSubmissionAttachments()
+		}
+	}
+
+	@Test
+	fun `rejects subsequent submission without uploaded attachments other than the identity document`() {
+		listOf(listOf(createUploadedAttachment("K2")), emptyList(), null).forEach { attachments ->
+			val exception = assertThrows<IllegalActionException> {
+				lagRequest(submissionType = SubmissionType.subsequentSubmission, attachments = attachments)
+					.validateUnauthenticatedSubsequentSubmissionAttachments()
+			}
+
+			assertEquals("An unauthenticated subsequent submission must have at least one uploaded attachment in addition to the identity document", exception.message)
+		}
+	}
+
+	@Test
+	fun `rejects subsequent submission with attachments without uploaded files`() {
+		listOf(OpplastingsStatusDto.SendSenere, OpplastingsStatusDto.SendesAvAndre).forEach { status ->
+			val exception = assertThrows<IllegalActionException> {
+				lagRequest(
+					submissionType = SubmissionType.subsequentSubmission,
+					attachments = listOf(createUploadedAttachment("N6"), AttachmentDto(attachmentCode = "T4", label = "Course certificate", uploadStatus = status)),
+				).validateUnauthenticatedSubsequentSubmissionAttachments()
+			}
+
+			assertEquals("Every attachment in an unauthenticated subsequent submission must have status LastetOpp", exception.message)
+		}
+	}
+
+	private fun createUploadedAttachment(attachmentCode: String) = AttachmentDto(
+		attachmentCode = attachmentCode,
+		label = attachmentCode,
+		uploadStatus = OpplastingsStatusDto.LastetOpp,
+		fileIds = listOf(UUID.randomUUID()),
+	)
+
+	private fun lagRequest(
+		bruker: String? = null,
+		avsender: AvsenderDto? = null,
+		submissionType: SubmissionType? = null,
+		attachments: List<AttachmentDto>? = null,
+	) = SubmitApplicationRequest(
 		formNumber = "NAV 11-12.12",
 		title = "Testskjema",
 		tema = "BIL",
@@ -106,5 +161,7 @@ class SubmitApplicationRequestValidatorTest {
 		mainDocumentAlt = byteArrayOf(2),
 		bruker = bruker,
 		avsender = avsender,
+		submissionType = submissionType,
+		attachments = attachments,
 	)
 }

@@ -356,14 +356,124 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 		assertStoredNologinOwner(innsendingsId, null, avsender, null)
 	}
 
-	private fun assertStoredNologinOwner(applicationId: String, requestUser: String?, sender: AvsenderDto, grantUserDigitalAccess: Boolean?) {
+	@Test
+	fun `archives unauthenticated subsequent submission without a known original`() {
+		val submissionId = UUID.randomUUID().toString()
+		val sender = AvsenderDto(navn = "Synthetic sender")
+		val identityDocumentFile = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = submissionId)
+			.assertSuccess()
+			.body
+		val courseCertificateFile = api.uploadNologinFileV2(vedleggId = "t4", innsendingId = submissionId)
+			.assertSuccess()
+			.body
+		val identityDocument = AttachmentDto(
+			attachmentCode = "K2",
+			label = "Norwegian passport",
+			uploadStatus = OpplastingsStatusDto.LastetOpp,
+			fileIds = listOf(identityDocumentFile.id),
+		)
+		val courseCertificate = AttachmentDto(
+			attachmentCode = "T4",
+			label = "Course certificate",
+			uploadStatus = OpplastingsStatusDto.LastetOpp,
+			fileIds = listOf(courseCertificateFile.id),
+		)
+
+		val response = api.submitNologinApplication(
+			submissionId,
+			formNumber = "NAV 11-12.15B",
+			title = "Application for supplemental benefit",
+			tema = "TSO",
+			avsender = sender,
+			attachments = listOf(identityDocument, courseCertificate),
+			mainDocumentAlt = """{"summary":"Subsequent submission from sendinn"}""".toByteArray(),
+			submissionType = SubmissionType.subsequentSubmission,
+		)
+			.assertSuccess()
+			.body
+
+		assertEquals("Application for supplemental benefit", response.title)
+		assertNull(response.subsequentSubmissionDeadline)
+		assertNull(response.ettersendingsId)
+		assertNull(response.mainDocumentFileId)
+		assertEquals(
+			setOf("Norwegian passport" to OpplastingsStatusDto.Innsendt, "Course certificate" to OpplastingsStatusDto.Innsendt),
+			response.attachments?.map { it.label to it.uploadStatus }?.toSet(),
+		)
+
+		val archivedApplication = slot<DokumentSoknadDto>()
+		val archivedDocuments = slot<List<VedleggDto>>()
+		verify(timeout = 5000, exactly = 1) {
+			soknadsmottaker.sendInnSoknad(
+				capture(archivedApplication),
+				capture(archivedDocuments),
+				eq(sender),
+				eq(BrukerDto(id = TokenGenerator.subject, idType = BrukerDto.IdType.FNR)),
+				isNull(),
+				eq(AuthMode.UNAUTHENTICATED),
+			)
+		}
+		assertEquals(submissionId, archivedApplication.captured.ettersendingsId, "A subsequent submission without a known original must refer to itself")
+		assertEquals(VisningsType.ettersending, archivedApplication.captured.visningsType)
+
+		val (mainDocuments, attachments) = archivedDocuments.captured.partition { it.erHoveddokument }
+		assertEquals(
+			setOf("NAV 11-12.15B" to Mimetype.applicationSlashPdf, "NAV 11-12.15B" to Mimetype.applicationSlashJson),
+			mainDocuments.map { it.vedleggsnr to it.mimetype }.toSet(),
+			"The main document of a subsequent submission must not be converted to supplemental benefit XML",
+		)
+		assertEquals(setOf("K2", "T4"), attachments.map { it.vedleggsnr }.toSet())
+		assertStoredNologinOwner(submissionId, TokenGenerator.subject, sender, null, VisningsType.ettersending)
+	}
+
+	@Test
+	fun `rejects unauthenticated subsequent submission without uploaded attachments other than the identity document`() {
+		val submissionId = UUID.randomUUID().toString()
+		val identityDocumentFile = api.uploadNologinFileV2(vedleggId = "personal-id", innsendingId = submissionId)
+			.assertSuccess()
+			.body
+		val identityDocument = AttachmentDto(
+			attachmentCode = "K2",
+			label = "Norwegian passport",
+			uploadStatus = OpplastingsStatusDto.LastetOpp,
+			fileIds = listOf(identityDocumentFile.id),
+		)
+
+		api.submitNologinApplication(
+			submissionId,
+			attachments = listOf(identityDocument),
+			submissionType = SubmissionType.subsequentSubmission,
+		)
+			.assertHttpStatus(HttpStatus.BAD_REQUEST)
+			.assertErrorCode(ErrorCode.ILLEGAL_ARGUMENT)
+			.errorBody.let {
+				assertEquals("An unauthenticated subsequent submission must have at least one uploaded attachment in addition to the identity document", it.message)
+			}
+		verify(exactly = 0) {
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == submissionId }, any(), any(), any(), any(), any())
+		}
+
+		api.submitNologinApplication(submissionId, attachments = listOf(identityDocument))
+			.assertSuccess()
+		verify(timeout = 5000, exactly = 1) {
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == submissionId }, any(), any(), any(), any(), any())
+		}
+	}
+
+	private fun assertStoredNologinOwner(
+		applicationId: String,
+		requestUser: String?,
+		sender: AvsenderDto,
+		grantUserDigitalAccess: Boolean?,
+		displayType: VisningsType = VisningsType.fyllUt,
+	) {
 		val expectedUser = requestUser?.let { BrukerDto(id = it, idType = BrukerDto.IdType.FNR) }
 		// Submitted no-login rows have no readable person GET. Await the commit before checking hidden state and absence of notifications.
 		await().atMost(Duration.ofSeconds(5)).untilAsserted {
 			val stored = storedApplications.findBySubmissionId(applicationId)
 			assertEquals(SoknadsStatus.Innsendt, stored.status)
 			assertEquals(AuthMode.UNAUTHENTICATED, stored.authMode)
-			assertEquals(VisningsType.fyllUt, stored.displayType)
+			assertEquals(displayType, stored.displayType)
 			assertTrue(stored.ownerIsSqlNull, "No-login ownership must remain SQL NULL")
 			assertNull(stored.owner)
 			assertTrue(stored.userId == requestUser, "The stored user identity must retain its request meaning")

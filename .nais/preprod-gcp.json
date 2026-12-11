@@ -41,6 +41,16 @@
 				"roles": ["nologin-access"]
 			},
 			{
+				"name": "sendinn-preprod",
+				"namespace": "skjemadigitalisering",
+				"roles": ["nologin-access"]
+			},
+			{
+				"name": "sendinn-preprod-alt",
+				"namespace": "skjemadigitalisering",
+				"roles": ["nologin-access"]
+			},
+			{
 				"name": "fyllut-ettersending",
 				"namespace": "skjemadigitalisering"
 			},
