@@ -1,5 +1,6 @@
 package no.nav.soknad.innsending.rest.fyllut
 
+import com.github.tomakehurst.wiremock.client.WireMock
 import com.ninjasquad.springmockk.MockkBean
 import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.clearAllMocks
@@ -1036,6 +1037,22 @@ class FyllutRestApiTest : ApplicationTest() {
 		assertEquals("Musdalsveien 25", response.body?.sokerAdresser?.oppholdsadresser?.get(0)?.adresse)
 		assertEquals("Visjålivegen 585", response.body?.sokerAdresser?.kontaktadresser?.get(0)?.adresse)
 		assertEquals("+4712345678", response.body?.sokerTelefonnummer)
+	}
+
+	@Test
+	fun `Should return 503 from prefill-data when PDL is unavailable`() {
+		// Given
+		wireMock.stubFor(
+			WireMock.post(WireMock.urlPathEqualTo("/pdl-api/graphql")).atPriority(1)
+				.willReturn(WireMock.aResponse().withStatus(503))
+		)
+
+		// When
+		val response = api.getPrefillDataFail("sokerFornavn,sokerEtternavn")
+
+		// Then
+		assertEquals(503, response.statusCode.value())
+		assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE.code, response.body?.errorCode)
 	}
 
 	@Test
