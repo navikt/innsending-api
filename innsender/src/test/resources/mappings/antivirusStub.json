@@ -2,7 +2,7 @@
 	"mappings": [
 		{
 			"request": {
-				"urlPattern": "/antivirus/scan",
+				"urlPattern": "/antivirus/api/v2/scan",
 				"method": "PUT"
 			},
 			"response": {
@@ -12,8 +12,10 @@
 				},
 				"jsonBody": [
 					{
-						"Filename": "testfile",
-						"Result": "OK"
+						"filename": "testfile",
+						"result": "OK",
+						"virus": "",
+						"error": ""
 					}
 				]
 			}
@@ -22,7 +24,7 @@
 			"scenarioName": "antivirus",
 			"requiredScenarioState": "virus-found",
 			"request": {
-				"urlPattern": "/antivirus/scan",
+				"urlPattern": "/antivirus/api/v2/scan",
 				"method": "PUT"
 			},
 			"response": {
@@ -32,8 +34,10 @@
 				},
 				"jsonBody": [
 					{
-						"Filename": "testfile",
-						"Result": "FOUND"
+						"filename": "testfile",
+						"result": "FOUND",
+						"virus": "EICAR-TEST-STRING",
+						"error": ""
 					}
 				]
 			}
@@ -42,18 +46,20 @@
 			"scenarioName": "antivirus",
 			"requiredScenarioState": "virus-error",
 			"request": {
-				"urlPattern": "/antivirus/scan",
+				"urlPattern": "/antivirus/api/v2/scan",
 				"method": "PUT"
 			},
 			"response": {
-				"status": 200,
+				"status": 503,
 				"headers": {
 					"Content-Type": "application/json"
 				},
 				"jsonBody": [
 					{
-						"Filename": "testfile",
-						"Result": "ERROR"
+						"filename": "testfile",
+						"result": "ERROR",
+						"virus": "",
+						"error": "Scan failure"
 					}
 				]
 			}

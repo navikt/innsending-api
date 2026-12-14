@@ -67,12 +67,29 @@ class RestExceptionHandlerTest {
 		assertTrue(logCaptor.errorLogs.single().contains("Texas svarte 503"))
 	}
 
+	@Test
+	fun `a ServiceUnavailableException gives 503 with temporarilyUnavailable errorCode`() {
+		mockMvc.get("/service/unavailable")
+			.andExpect {
+				status { isServiceUnavailable() }
+				jsonPath("$.errorCode") { value("temporarilyUnavailable") }
+				jsonPath("$.message") { value("Antiviruskontroll er midlertidig utilgjengelig") }
+			}
+
+		assertTrue(logCaptor.warnLogs.single().contains("Antiviruskontroll er midlertidig utilgjengelig"))
+	}
+
 	@RestController
 	private class DisconnectController {
 
 		@GetMapping("/texas/unavailable", produces = [MediaType.APPLICATION_JSON_VALUE])
 		fun texasUnavailable(): String {
 			throw TokenServiceUnavailableException("Texas svarte 503 for identity_provider=entra_id target=api://x/.default")
+		}
+
+		@GetMapping("/service/unavailable", produces = [MediaType.APPLICATION_JSON_VALUE])
+		fun serviceUnavailable(): String {
+			throw ServiceUnavailableException("Antiviruskontroll er midlertidig utilgjengelig")
 		}
 
 		@GetMapping("/disconnect/async", produces = [MediaType.TEXT_PLAIN_VALUE])

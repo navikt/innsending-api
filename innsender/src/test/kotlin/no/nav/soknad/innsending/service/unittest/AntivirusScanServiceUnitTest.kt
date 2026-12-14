@@ -6,7 +6,9 @@ import io.mockk.verify
 import nl.altindag.log.LogCaptor
 import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusInterface
 import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusScanResult
+import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
+import no.nav.soknad.innsending.exceptions.ServiceUnavailableException
 import no.nav.soknad.innsending.service.AntivirusScanMode
 import no.nav.soknad.innsending.service.AntivirusScanService
 import no.nav.soknad.innsending.service.fillager.FileStorageNamespace
@@ -15,6 +17,8 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AntivirusScanServiceUnitTest {
@@ -30,10 +34,10 @@ class AntivirusScanServiceUnitTest {
 	}
 
 	@Test
-	fun `should throw for synchronous virus findings and emit metric`() {
+	fun `should throw IllegalActionException for synchronous virus findings and emit metric`() {
 		every { antivirus.scan(any()) } returns AntivirusScanResult.FOUND
 
-		assertThrows<IllegalActionException> {
+		val exception = assertThrows<IllegalActionException> {
 			antivirusScanService.scanSynchronously(
 				namespace = FileStorageNamespace.NOLOGIN,
 				fileContent = "test".toByteArray(),
@@ -42,6 +46,7 @@ class AntivirusScanServiceUnitTest {
 			)
 		}
 
+		assertEquals(ErrorCode.VIRUS_SCAN_FAILED, exception.errorCode)
 		verify {
 			innsenderMetrics.incAntivirusScanCounter(
 				FileStorageNamespace.NOLOGIN.value,
@@ -49,6 +54,57 @@ class AntivirusScanServiceUnitTest {
 				AntivirusScanResult.FOUND.metricValue,
 			)
 		}
+		assertTrue(logCaptor.warnLogs.any { it.contains("fant virus") })
+	}
+
+	@Test
+	fun `should throw ServiceUnavailableException when synchronous scan returns ERROR`() {
+		every { antivirus.scan(any()) } returns AntivirusScanResult.ERROR
+
+		val exception = assertThrows<ServiceUnavailableException> {
+			antivirusScanService.scanSynchronously(
+				namespace = FileStorageNamespace.NOLOGIN,
+				fileContent = "test".toByteArray(),
+				innsendingsId = UUID.randomUUID(),
+				attachmentId = "M1",
+			)
+		}
+
+		assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, exception.errorCode)
+		verify {
+			innsenderMetrics.incAntivirusScanCounter(
+				FileStorageNamespace.NOLOGIN.value,
+				AntivirusScanMode.SYNCHRONOUS.value,
+				AntivirusScanResult.ERROR.metricValue,
+			)
+		}
+		assertTrue(logCaptor.warnLogs.any { it.contains("mislyktes") })
+	}
+
+	@Test
+	fun `should throw ServiceUnavailableException when synchronous scan throws`() {
+		val cause = RuntimeException("boom")
+		every { antivirus.scan(any()) } throws cause
+
+		val exception = assertThrows<ServiceUnavailableException> {
+			antivirusScanService.scanSynchronously(
+				namespace = FileStorageNamespace.DIGITAL,
+				fileContent = "test".toByteArray(),
+				innsendingsId = UUID.randomUUID(),
+				attachmentId = "M1",
+			)
+		}
+
+		assertEquals(ErrorCode.TEMPORARILY_UNAVAILABLE, exception.errorCode)
+		assertSame(cause, exception.cause)
+		verify {
+			innsenderMetrics.incAntivirusScanCounter(
+				FileStorageNamespace.DIGITAL.value,
+				AntivirusScanMode.SYNCHRONOUS.value,
+				AntivirusScanResult.ERROR.metricValue,
+			)
+		}
+		assertTrue(logCaptor.warnLogs.any { it.contains("kastet feil") })
 	}
 
 	@Test
@@ -71,6 +127,28 @@ class AntivirusScanServiceUnitTest {
 			)
 		}
 		assertTrue(logCaptor.warnLogs.any { it.contains("fant virus") })
+	}
+
+	@Test
+	fun `should log warning and emit error metric when asynchronous scan returns ERROR`() {
+		every { antivirus.scan(any()) } returns AntivirusScanResult.ERROR
+
+		antivirusScanService.scanAsynchronously(
+			namespace = FileStorageNamespace.DIGITAL,
+			fileContent = "test".toByteArray(),
+			innsendingsId = UUID.randomUUID(),
+			attachmentId = "M1",
+			fileId = "file-123",
+		)
+
+		verify {
+			innsenderMetrics.incAntivirusScanCounter(
+				FileStorageNamespace.DIGITAL.value,
+				AntivirusScanMode.ASYNCHRONOUS.value,
+				AntivirusScanResult.ERROR.metricValue,
+			)
+		}
+		assertTrue(logCaptor.warnLogs.any { it.contains("mislyktes") })
 	}
 
 	@Test

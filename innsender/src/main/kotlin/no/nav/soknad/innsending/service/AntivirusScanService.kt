@@ -4,6 +4,7 @@ import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusInterface
 import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusScanResult
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
+import no.nav.soknad.innsending.exceptions.ServiceUnavailableException
 import no.nav.soknad.innsending.service.fillager.FileStorageNamespace
 import no.nav.soknad.innsending.supervision.InnsenderMetrics
 import org.slf4j.LoggerFactory
@@ -24,22 +25,34 @@ class AntivirusScanService(
 		innsendingsId: UUID,
 		attachmentId: String,
 	) {
-		val result = try {
-			antivirus.scan(fileContent)
-		} catch (ex: Exception) {
-			registerResult(namespace, AntivirusScanMode.SYNCHRONOUS, AntivirusScanResult.ERROR)
-			throw ex
-		}
+		val outcome = scan(fileContent)
+		registerResult(namespace, AntivirusScanMode.SYNCHRONOUS, outcome.metricResult)
 
-		registerResult(namespace, AntivirusScanMode.SYNCHRONOUS, result)
-		if (result != AntivirusScanResult.OK) {
-			throw IllegalActionException(
-				message = "Opplasting feilet. Filen inneholder virus",
-				errorCode = ErrorCode.VIRUS_SCAN_FAILED
-			)
-		}
+		when (outcome) {
+			ScanOutcome.Clean ->
+				logger.info("$innsendingsId: Antiviruskontroll bestått for vedlegg $attachmentId")
 
-		logger.info("$innsendingsId: Antiviruskontroll bestått for vedlegg $attachmentId")
+			ScanOutcome.VirusFound -> {
+				logger.warn("$innsendingsId: Antiviruskontroll fant virus for vedlegg $attachmentId")
+				throw IllegalActionException(
+					message = "Opplasting feilet. Filen inneholder virus",
+					errorCode = ErrorCode.VIRUS_SCAN_FAILED,
+				)
+			}
+
+			is ScanOutcome.Failed -> {
+				if (outcome.cause != null) {
+					logger.warn("$innsendingsId: Antiviruskontroll kastet feil for vedlegg $attachmentId", outcome.cause)
+				} else {
+					logger.warn("$innsendingsId: Antiviruskontroll mislyktes for vedlegg $attachmentId")
+				}
+				throw ServiceUnavailableException(
+					message = "Opplasting feilet. Antiviruskontroll er midlertidig utilgjengelig",
+					cause = outcome.cause,
+					errorCode = ErrorCode.TEMPORARILY_UNAVAILABLE,
+				)
+			}
+		}
 	}
 
 	@Async
@@ -50,27 +63,39 @@ class AntivirusScanService(
 		attachmentId: String,
 		fileId: String,
 	) {
-		try {
-			val result = antivirus.scan(fileContent)
-			registerResult(namespace, AntivirusScanMode.ASYNCHRONOUS, result)
-			when (result) {
-				AntivirusScanResult.OK ->
-					logger.info("$innsendingsId: Asynkron antiviruskontroll bestått for vedlegg $attachmentId (fileId=$fileId)")
+		val outcome = scan(fileContent)
+		registerResult(namespace, AntivirusScanMode.ASYNCHRONOUS, outcome.metricResult)
 
-				AntivirusScanResult.FOUND ->
-					logger.warn("$innsendingsId: Asynkron antiviruskontroll fant virus for vedlegg $attachmentId (fileId=$fileId)")
+		when (outcome) {
+			ScanOutcome.Clean ->
+				logger.info("$innsendingsId: Asynkron antiviruskontroll bestått for vedlegg $attachmentId (fileId=$fileId)")
 
-				AntivirusScanResult.ERROR ->
+			ScanOutcome.VirusFound ->
+				logger.warn("$innsendingsId: Asynkron antiviruskontroll fant virus for vedlegg $attachmentId (fileId=$fileId)")
+
+			is ScanOutcome.Failed -> {
+				if (outcome.cause != null) {
+					logger.warn(
+						"$innsendingsId: Asynkron antiviruskontroll kastet feil for vedlegg $attachmentId (fileId=$fileId)",
+						outcome.cause,
+					)
+				} else {
 					logger.warn("$innsendingsId: Asynkron antiviruskontroll mislyktes for vedlegg $attachmentId (fileId=$fileId)")
+				}
 			}
-		} catch (ex: Exception) {
-			registerResult(namespace, AntivirusScanMode.ASYNCHRONOUS, AntivirusScanResult.ERROR)
-			logger.warn(
-				"$innsendingsId: Asynkron antiviruskontroll kastet feil for vedlegg $attachmentId (fileId=$fileId)",
-				ex
-			)
 		}
 	}
+
+	private fun scan(fileContent: ByteArray): ScanOutcome =
+		try {
+			when (antivirus.scan(fileContent)) {
+				AntivirusScanResult.OK -> ScanOutcome.Clean
+				AntivirusScanResult.FOUND -> ScanOutcome.VirusFound
+				AntivirusScanResult.ERROR -> ScanOutcome.Failed()
+			}
+		} catch (ex: Exception) {
+			ScanOutcome.Failed(cause = ex)
+		}
 
 	private fun registerResult(
 		namespace: FileStorageNamespace,
@@ -78,5 +103,21 @@ class AntivirusScanService(
 		result: AntivirusScanResult,
 	) {
 		innsenderMetrics.incAntivirusScanCounter(namespace.value, mode.value, result.metricValue)
+	}
+
+	private sealed interface ScanOutcome {
+		val metricResult: AntivirusScanResult
+
+		data object Clean : ScanOutcome {
+			override val metricResult = AntivirusScanResult.OK
+		}
+
+		data object VirusFound : ScanOutcome {
+			override val metricResult = AntivirusScanResult.FOUND
+		}
+
+		data class Failed(val cause: Exception? = null) : ScanOutcome {
+			override val metricResult = AntivirusScanResult.ERROR
+		}
 	}
 }

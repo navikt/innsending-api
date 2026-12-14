@@ -90,6 +90,19 @@ class RestExceptionHandler {
 		)
 	}
 
+	// 503
+	@ExceptionHandler
+	fun serviceUnavailableException(exception: ServiceUnavailableException): ResponseEntity<RestErrorResponseDto> {
+		logger.warn(exception.messageForLog, exception)
+		return ResponseEntity(
+			RestErrorResponseDto(
+				message = exception.message,
+				timestamp = OffsetDateTime.now(),
+				errorCode = exception.errorCode.code
+			), HttpStatus.SERVICE_UNAVAILABLE
+		)
+	}
+
 	// 400
 	@ExceptionHandler
 	fun illegalActionException(exception: IllegalActionException): ResponseEntity<RestErrorResponseDto> {
@@ -172,7 +185,10 @@ class RestExceptionHandler {
 		request: HttpServletRequest,
 		exception: ConfigVerificationException,
 	): ResponseEntity<RestErrorResponseDto>? {
-		logger.warn("Kall til ${request.requestURI} avvist (${exception.configuration.key}): ${exception.message}", exception)
+		logger.warn(
+			"Kall til ${request.requestURI} avvist (${exception.configuration.key}): ${exception.message}",
+			exception
+		)
 
 		return ResponseEntity(
 			RestErrorResponseDto(
