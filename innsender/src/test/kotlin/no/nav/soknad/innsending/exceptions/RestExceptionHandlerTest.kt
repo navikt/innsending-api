@@ -76,7 +76,7 @@ class RestExceptionHandlerTest {
 				jsonPath("$.message") { value("Antiviruskontroll er midlertidig utilgjengelig") }
 			}
 
-		assertTrue(logCaptor.errorLogs.single().contains("Antiviruskontroll er midlertidig utilgjengelig"))
+		assertTrue(logCaptor.warnLogs.single().contains("Antiviruskontroll er midlertidig utilgjengelig"))
 	}
 
 	@RestController

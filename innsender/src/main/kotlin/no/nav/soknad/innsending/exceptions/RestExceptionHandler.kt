@@ -93,7 +93,7 @@ class RestExceptionHandler {
 	// 503
 	@ExceptionHandler
 	fun serviceUnavailableException(exception: ServiceUnavailableException): ResponseEntity<RestErrorResponseDto> {
-		logger.error(exception.messageForLog, exception)
+		logger.warn(exception.messageForLog, exception)
 		return ResponseEntity(
 			RestErrorResponseDto(
 				message = exception.message,
@@ -185,7 +185,10 @@ class RestExceptionHandler {
 		request: HttpServletRequest,
 		exception: ConfigVerificationException,
 	): ResponseEntity<RestErrorResponseDto>? {
-		logger.warn("Kall til ${request.requestURI} avvist (${exception.configuration.key}): ${exception.message}", exception)
+		logger.warn(
+			"Kall til ${request.requestURI} avvist (${exception.configuration.key}): ${exception.message}",
+			exception
+		)
 
 		return ResponseEntity(
 			RestErrorResponseDto(
