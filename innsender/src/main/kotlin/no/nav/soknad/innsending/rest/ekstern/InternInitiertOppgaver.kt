@@ -5,27 +5,28 @@ import no.nav.soknad.innsending.brukernotifikasjon.NotificationOptions
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.innsending.model.*
-import no.nav.soknad.innsending.security.RequiresAzure
+import no.nav.soknad.innsending.security.RequiresAzureOppgave
 import no.nav.soknad.innsending.security.SubjectHandlerInterface
 import no.nav.soknad.innsending.security.Tilgangskontroll
 import no.nav.soknad.innsending.service.EttersendingService
 import no.nav.soknad.innsending.service.NotificationService
 import no.nav.soknad.innsending.service.SoknadService
 import no.nav.soknad.innsending.util.logging.CombinedLogger
+import no.nav.soknad.innsending.util.validators.PersonIdentValidator
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 
 @RestController
-@RequiresAzure
-// TODO strengere tilgang, for eksempel scp=defaultaccess oppgave-initiering. Utenfor migreringen i #461
+@RequiresAzureOppgave
 class InternInitiertOppgaver(
 	private val tilgangskontroll: Tilgangskontroll,
 	private val ettersendingService: EttersendingService,
 	private val soknadService: SoknadService,
 	private var subjectHandler: SubjectHandlerInterface,
 	private val notificationService: NotificationService,
+	private val personIdentValidator: PersonIdentValidator,
 ): EksternoppgaveApi {
 
 	private val logger = LoggerFactory.getLogger(javaClass)
@@ -35,7 +36,8 @@ class InternInitiertOppgaver(
 		eksternEttersendingsOppgave: EksternEttersendingsOppgave,
 		navCallId: String?): ResponseEntity<DokumentSoknadDto> {
 
-		val brukerId = eksternEttersendingsOppgave.brukerId
+		val brukerId = eksternEttersendingsOppgave.brukerId.trim()
+		personIdentValidator.requireValid(brukerId)
 		val applikasjon = subjectHandler.getClientId()
 
 		combinedLogger.log(
@@ -114,7 +116,8 @@ class InternInitiertOppgaver(
 
 	override fun oppgaveHentSoknaderForSkjemanr( brukerSoknadRequest: BrukerSoknadRequest, navCallId: String?)
 	: ResponseEntity<List<DokumentSoknadDto>> {
-		val brukerId = brukerSoknadRequest.brukerId
+		val brukerId = brukerSoknadRequest.brukerId.trim()
+		personIdentValidator.requireValid(brukerId)
 		val skjemanr = brukerSoknadRequest.skjemanr
 		val applikasjon = subjectHandler.getClientId()
 

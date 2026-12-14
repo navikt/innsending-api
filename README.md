@@ -25,6 +25,21 @@ fungerer.
 - [Databaseskjema](docs/database-schema.md) forklarer tabellene, fillagringen og Flyway-migreringene.
 - [Audit-logger](docs/auditlogging.md) viser hvordan du finner pgAudit-logger og feilsøker manglende treff.
 
+## Chainguard og oppdatering av baseimage
+
+Innsending-api bruker et baseimage fra Chainguard. Sikkerhetsfikser i baseimaget kommer med når vi bygger og deployer applikasjonen på nytt, ikke ved restart.
+
+For å laste ned Chainguard-images lokalt, kjør først `gcloud auth configure-docker europe-north1-docker.pkg.dev` og deretter `gcloud auth login` med nav.no-kontoen din, som beskrevet i [Navs veiledning for lokal tilgang](https://sikkerhet.nav.no/docs/verktoy/chainguard-dockerimages/#lokalt-p%C3%A5-din-maskin).
+
+Ved vanlig deploy fra `main` henter bygget oppdatert baseimage. Hvis vi trenger en sikkerhetsfiks uten å vente på neste kodeendring, kan vi starte et nytt bygg og deploye til prod manuelt:
+
+1. Åpne **Actions** i GitHub og velg **Manually triggered deployment**.
+2. Velg **Run workflow** med branchen `main` og environment `prod`.
+
+Workflowen kjører tester, bygger med oppdatert baseimage og deployer til prod.
+
+Se [Navs Chainguard-dokumentasjon](https://sikkerhet.nav.no/docs/verktoy/chainguard-dockerimages/).
+
 ## Utvikling
 
 ### Bygge lokalt

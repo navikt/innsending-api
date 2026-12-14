@@ -7,6 +7,7 @@ import io.mockk.verify
 import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.soknad.arkivering.soknadsmottaker.model.AddNotification
 import no.nav.soknad.innsending.ApplicationTest
+import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.SkjemaDto
 import no.nav.soknad.innsending.repository.FilRepository
 import no.nav.soknad.innsending.repository.SoknadRepository
@@ -231,7 +232,7 @@ class SafEttersendingRestApiTest : ApplicationTest() {
 		awaitSubmission(original.innsendingsId)
 		// Current APIs cannot create the missing party fields found in legacy submissions.
 		val originalDb = repo.hentSoknadDb(original.innsendingsId!!)
-		repo.lagreSoknad(originalDb.copy(affecteduser = null, brukertype = null))
+		repo.lagreSoknad(originalDb.copy(affecteduser = null, avsender = null, brukertype = null))
 		stubArchivedApplications(emptyList())
 
 		val created = api.createEttersending(OpprettEttersendingTestBuilder().skjemanr(skjemanr).build())
@@ -257,9 +258,9 @@ class SafEttersendingRestApiTest : ApplicationTest() {
 		awaitNotificationCreated(original.innsendingsId!!)
 		api.submitDigitalApplication(original, bruker = TokenGenerator.subject).assertHttpStatus(HttpStatus.OK)
 		awaitSubmission(original.innsendingsId)
-		// Current APIs always persist affecteduser when completing a submission.
+		// Current APIs always persist affecteduser and avsender when completing a legacy-style submission.
 		val originalDb = repo.hentSoknadDb(original.innsendingsId!!)
-		repo.lagreSoknad(originalDb.copy(affecteduser = null))
+		repo.lagreSoknad(originalDb.copy(affecteduser = null, avsender = null))
 		stubArchivedApplications(emptyList())
 
 		val created = api.createEttersending(OpprettEttersendingTestBuilder().skjemanr(skjemanr).build())
@@ -271,6 +272,35 @@ class SafEttersendingRestApiTest : ApplicationTest() {
 		verify(exactly = 1) {
 			notificationPublisher.opprettBrukernotifikasjon(match {
 				it.soknadRef.innsendingId == created.innsendingsId && it.soknadRef.groupId == original.innsendingsId
+			})
+		}
+		verify(exactly = 0) {
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == created.innsendingsId }, any(), any(), any(), any())
+		}
+	}
+
+	@Test
+	fun `missing affected user with sender does not fall back to applicant`() {
+		val skjemanr = "NAV 89-47.51"
+		val original = api.createSoknad(applicationRequest(skjemanr)).assertHttpStatus(HttpStatus.CREATED).body
+		awaitNotificationCreated(original.innsendingsId!!)
+		api.submitDigitalApplication(
+			original,
+			bruker = null,
+			avsender = AvsenderDto(id = "123456789", idType = AvsenderDto.IdType.ORGNR, navn = "Representing organization"),
+		).assertHttpStatus(HttpStatus.OK)
+		awaitSubmission(original.innsendingsId)
+		stubArchivedApplications(emptyList())
+
+		val created = api.createEttersending(OpprettEttersendingTestBuilder().skjemanr(skjemanr).build())
+			.assertHttpStatus(HttpStatus.CREATED).body
+
+		val stored = api.getSoknadSendinn(created.innsendingsId!!).assertHttpStatus(HttpStatus.OK).body
+		assertEquals(created.innsendingsId, stored.ettersendingsId)
+		awaitNotificationCreated(created.innsendingsId)
+		verify(exactly = 1) {
+			notificationPublisher.opprettBrukernotifikasjon(match {
+				it.soknadRef.innsendingId == created.innsendingsId && it.soknadRef.groupId == created.innsendingsId
 			})
 		}
 		verify(exactly = 0) {

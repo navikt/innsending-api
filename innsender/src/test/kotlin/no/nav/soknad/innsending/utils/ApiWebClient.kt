@@ -399,11 +399,15 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 	}
 
 
-	fun createEttersendingsOppgave(opprettEttersendingsOppgave: EksternEttersendingsOppgave): ResponseEntity<DokumentSoknadDto> {
+	fun createEttersendingsOppgave(
+		opprettEttersendingsOppgave: EksternEttersendingsOppgave,
+		authToken: String? = null,
+	): ResponseEntity<DokumentSoknadDto> {
+		val token = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(roles = listOf("oppgave-access"))
 		val response = webTestClient.post()
 			.uri("${baseUrl}/ekstern/v1/oppgaver")
 			.headers({ httpHeaders ->
-				httpHeaders.setAll(Hjelpemetoder.createHeaders(TokenGenerator(mockOAuth2Server).lagAzureOBOToken(), null).toSingleValueMap())
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
 			})
 			.bodyValue(opprettEttersendingsOppgave)
 			.exchange()
@@ -412,18 +416,36 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		return ResponseEntity(body.first, response.returnResult().responseHeaders, response.returnResult().status)
 	}
 
+	fun createEttersendingsOppgaveError(
+		opprettEttersendingsOppgave: EksternEttersendingsOppgave,
+		authToken: String? = null,
+	): ResponseEntity<RestErrorResponseDto> {
+		val token = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(roles = listOf("oppgave-access"))
+		val response = webTestClient.post()
+			.uri("${baseUrl}/ekstern/v1/oppgaver")
+			.headers { httpHeaders ->
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
+			}
+			.bodyValue(opprettEttersendingsOppgave)
+			.exchange()
+
+		val body = readBody(response, DokumentSoknadDto::class.java)
+		return ResponseEntity(body.second, response.returnResult().responseHeaders, response.returnResult().status)
+	}
+
 
 	fun oppgaveHentSoknaderForSkjemanr(
 		skjemanr: String,
 		brukerId: String,
 		soknadstyper: List<SoknadType>?,
-		navCallId: String?
+		navCallId: String?,
+		authToken: String? = null,
 	): ResponseEntity<List<DokumentSoknadDto>> {
-
+		val token = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(roles = listOf("oppgave-access"))
 		val response = webTestClient.method(HttpMethod.GET) // <-- Endringen er her
 			.uri("${baseUrl}/ekstern/v1/oppgaver")
 			.headers { httpHeaders ->
-				httpHeaders.setAll(Hjelpemetoder.createHeaders(TokenGenerator(mockOAuth2Server).lagAzureOBOToken(), null).toSingleValueMap())
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
 			}
 			.bodyValue(BrukerSoknadRequest(brukerId = brukerId, skjemanr = skjemanr, soknadstyper = soknadstyper))
 			.exchange()
@@ -432,11 +454,33 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		return ResponseEntity(body.first, response.returnResult().responseHeaders, response.returnResult().status)
 	}
 
-	fun eksternOppgaveSlett(innsendingsId: String): ResponseEntity<BodyStatusResponseDto> {
+	fun oppgaveHentSoknaderForSkjemanrError(
+		skjemanr: String,
+		brukerId: String,
+		authToken: String? = null,
+	): ResponseEntity<RestErrorResponseDto> {
+		val token = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(roles = listOf("oppgave-access"))
+		val response = webTestClient.method(HttpMethod.GET)
+			.uri("${baseUrl}/ekstern/v1/oppgaver")
+			.headers { httpHeaders ->
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
+			}
+			.bodyValue(BrukerSoknadRequest(brukerId = brukerId, skjemanr = skjemanr))
+			.exchange()
+
+		val body = readBody(response, DokumentSoknadDto::class.java)
+		return ResponseEntity(body.second, response.returnResult().responseHeaders, response.returnResult().status)
+	}
+
+	fun eksternOppgaveSlett(
+		innsendingsId: String,
+		authToken: String? = null,
+	): ResponseEntity<BodyStatusResponseDto> {
+		val token = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(roles = listOf("oppgave-access"))
 		val response = webTestClient.delete()
 			.uri("${baseUrl}/ekstern/v1/oppgaver/${innsendingsId}")
 			.headers({ httpHeaders ->
-				httpHeaders.setAll(Hjelpemetoder.createHeaders(TokenGenerator(mockOAuth2Server).lagAzureOBOToken(), null).toSingleValueMap())
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
 			})
 			.exchange()
 
@@ -444,16 +488,20 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		return ResponseEntity(body.first, response.returnResult().responseHeaders, response.returnResult().status)
 	}
 
-	fun eksternOppgaveSlettFail(innsendingsId: String): ResponseEntity<RestErrorResponseDto> {
+	fun eksternOppgaveSlettFail(
+		innsendingsId: String,
+		authToken: String? = null,
+	): ResponseEntity<RestErrorResponseDto> {
+		val token = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(roles = listOf("oppgave-access"))
 		val response = webTestClient.delete()
 			.uri("${baseUrl}/ekstern/v1/oppgaver/${innsendingsId}")
 			.headers({ httpHeaders ->
-				httpHeaders.setAll(Hjelpemetoder.createHeaders(TokenGenerator(mockOAuth2Server).lagAzureOBOToken(), null).toSingleValueMap())
+				httpHeaders.setAll(Hjelpemetoder.createHeaders(token, null).toSingleValueMap())
 			})
 			.exchange()
 
-		val body = readBody(response, RestErrorResponseDto::class.java)
-		return ResponseEntity(body.first, response.returnResult().responseHeaders, response.returnResult().status)
+		val body = readBody(response, BodyStatusResponseDto::class.java)
+		return ResponseEntity(body.second, response.returnResult().responseHeaders, response.returnResult().status)
 
 	}
 
@@ -595,7 +643,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		mainDocumentPath: String = "/litenPdf.pdf",
 		mainDocumentAltPath: String = "/__files/barnepass-NAV-11-12.15B.json",
 		authToken: String? = null,
-		bruker: String? = null,
+		bruker: String? = soknad.brukerId,
 		avsender: AvsenderDto? = null,
 		grantUserDigitalAccess: Boolean? = null,
 		mainDocumentAlt: ByteArray? = null,
@@ -613,7 +661,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 			mainDocument = mainDocumentByteArray,
 			mainDocumentAlt = mainDocumentAltByteArray,
 			attachments = attachments,
-			bruker = bruker ?: soknad.brukerId,
+			bruker = bruker,
 			avsender = avsender,
 			grantUserDigitalAccess = grantUserDigitalAccess,
 		)

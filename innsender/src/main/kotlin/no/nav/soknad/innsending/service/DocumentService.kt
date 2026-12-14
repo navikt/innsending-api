@@ -38,10 +38,9 @@ class DocumentService(
 		val innsendingsIdString = innsendingsId.toString()
 		val validatedFile = filValidatorService.validateFile(fil, innsendingsIdString)
 		val fileName = fil.filename ?: "$innsendingsId-$vedleggId${validatedFile.fileType}"
-		val effectiveScanMode = if (namespace == FileStorageNamespace.DIGITAL) {
-			AntivirusScanMode.ASYNCHRONOUS
-		} else {
-			AntivirusScanMode.SYNCHRONOUS
+		val effectiveScanMode = when (namespace) {
+			FileStorageNamespace.DIGITAL -> AntivirusScanMode.SYNCHRONOUS
+			FileStorageNamespace.NOLOGIN -> AntivirusScanMode.SYNCHRONOUS
 		}
 
 		if (effectiveScanMode == AntivirusScanMode.SYNCHRONOUS) {

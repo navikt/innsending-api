@@ -1,10 +1,10 @@
 package no.nav.soknad.pdfutilities
 
 import no.nav.soknad.innsending.utils.Hjelpemetoder
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.Disabled
 
 class PdfMergerTest {
 
@@ -44,6 +44,21 @@ class PdfMergerTest {
 		val mergedPdf = pdfMerger.mergePdfer(pdfFiler)
 		val ferdig = System.currentTimeMillis()
 		println("Tid brukt for å merge ${pdfFiler.size} PDFer = ${ferdig - start}")
+
+		val antallSider = antallSider.finnAntallSider(mergedPdf)
+		assertEquals(sideSum, antallSider)
+	}
+
+	@Test
+	fun `merge signerte pdfer med gotenberg`() {
+		val pdfFiler = mutableListOf<ByteArray>()
+		val antallFiler = 2
+		val fil = Hjelpemetoder.getBytesFromFile("/signert_signed.pdf")
+		for (i in 0 until antallFiler) {
+			pdfFiler.add(fil)
+		}
+		val sideSum = antallFiler * (antallSider.finnAntallSider(fil) ?: 0)
+		val mergedPdf = pdfMerger.mergeWithGotenberg(pdfFiler)
 
 		val antallSider = antallSider.finnAntallSider(mergedPdf)
 		assertEquals(sideSum, antallSider)

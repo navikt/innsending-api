@@ -1,34 +1,21 @@
 package no.nav.soknad.innsending.service
 
 import no.nav.soknad.innsending.config.RestConfig
-import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusInterface
-import no.nav.soknad.innsending.consumerapis.antivirus.AntivirusScanResult
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.innsending.supervision.InnsenderMetrics
 import no.nav.soknad.pdfutilities.Validerer
 import org.slf4j.LoggerFactory
-import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.Resource
 import org.springframework.stereotype.Service
 
 @Service
 class FilValidatorService(
 	private val restConfig: RestConfig,
-	private val antivirus: AntivirusInterface,
 	private val innsenderMetrics: InnsenderMetrics
 ) {
 
 	private val logger = LoggerFactory.getLogger(javaClass)
-
-	fun validerFil(fil: Resource, innsendingsId: String, antivirusEnabled: Boolean = false): String {
-		val validatedFile = validateFile(fil, innsendingsId)
-		if (antivirusEnabled && antivirus.scan(validatedFile.content) != AntivirusScanResult.OK) throw IllegalActionException(
-			message = "Opplasting feilet. Filen inneholder virus",
-			errorCode = ErrorCode.VIRUS_SCAN_FAILED
-		)
-		return validatedFile.fileType
-	}
 
 	fun validateFile(fil: Resource, innsendingsId: String): ValidatedFile {
 		// Sjekk filnavn

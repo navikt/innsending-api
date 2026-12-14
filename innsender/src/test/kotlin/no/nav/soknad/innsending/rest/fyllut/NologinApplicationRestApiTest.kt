@@ -397,4 +397,24 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 			}
 	}
 
+	@Test
+	fun `submit rejects delegated token even with nologin-access role`() {
+		val delegatedToken = TokenGenerator(mockOAuth2Server).lagAzureOBOTokenWithScp(
+			scp = "defaultaccess",
+			navIdent = "Z123456",
+			roles = listOf("nologin-access"),
+		)
+
+		api.submitNologinApplication(
+			innsendingsId = UUID.randomUUID().toString(),
+			authToken = delegatedToken,
+		)
+			.assertHttpStatus(HttpStatus.FORBIDDEN)
+			.errorBody.let {
+				assertEquals("errorCode.forbidden", it.errorCode)
+			}
+
+		verify(exactly = 0) { soknadsmottaker.sendInnSoknad(any(), any(), any(), any(), any()) }
+	}
+
 }

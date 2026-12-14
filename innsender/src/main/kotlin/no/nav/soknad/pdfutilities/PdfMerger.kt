@@ -32,7 +32,7 @@ class PdfMerger(
 		}
 	}
 
-	private fun mergeWithGotenberg(docs: List<ByteArray>): ByteArray {
+	override fun mergeWithGotenberg(docs: List<ByteArray>): ByteArray {
 		logger.info("Merging av filer v.hj.a. Gotenberg")
 		try {
 			return pdfConverter.mergePdfs("mergedFile", docs)

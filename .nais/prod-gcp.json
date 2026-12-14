@@ -35,12 +35,14 @@
 			},
 			{
 				"name": "bidrag-dokument-forsendelse",
-				"namespace": "bidrag"
+				"namespace": "bidrag",
+				"roles": ["oppgave-access"]
 			},
 			{
 				"name": "bidrag-dokument-arkiv",
 				"namespace": "bidrag",
-				"cluster": "prod-fss"
+				"cluster": "prod-fss",
+				"roles": ["oppgave-access"]
 			}
 		]
 	},

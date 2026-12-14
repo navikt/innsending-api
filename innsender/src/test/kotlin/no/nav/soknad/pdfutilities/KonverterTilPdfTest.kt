@@ -10,12 +10,32 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Disabled
+import java.io.File
 
 class KonverterTilPdfTest {
 
 	private val konverterTilPdf = GotenbergTestConverters.konverterTilPdf
 
 	private val soknadDto = DokumentSoknadDtoTestBuilder().build()
+
+	@Test
+	@Disabled
+	fun `test pdf manuelt`() {
+		val jpg = Hjelpemetoder.getBytesFromFile("/2MbJpg.jpg")
+		val (jpgPdf) = konverterTilPdf.tilPdf(jpg, soknadDto.innsendingsId!!, ".jpg", "Annet", "nb-NO")
+
+		val doc = Hjelpemetoder.getBytesFromFile("/__files/soknadsarkiverer-og-flere-poder.docx")
+		val (docPdf) = konverterTilPdf.tilPdf(
+			doc,
+			soknadDto.innsendingsId!!,
+			filtype = ".docx",
+			tittel = "Vedleggstittel",
+			spraak = "nb-NO"
+		)
+
+		File("ny doc.pdf").writeBytes(docPdf)
+	}
 
 	@Test
 	fun verifiserKonverteringAvJpg() {

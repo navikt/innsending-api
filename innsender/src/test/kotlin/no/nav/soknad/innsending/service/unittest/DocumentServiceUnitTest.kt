@@ -77,7 +77,7 @@ class DocumentServiceUnitTest {
 	}
 
 	@Test
-	fun `should dispatch asynchronous antivirus scan for digital uploads`() {
+	fun `should run synchronous antivirus scan for digital uploads`() {
 		val innsendingId = UUID.randomUUID()
 		val resource = testResource()
 		val validatedFile = ValidatedFile(resource.byteArray, ".pdf")
@@ -93,16 +93,15 @@ class DocumentServiceUnitTest {
 			innsendingsId = innsendingId,
 		)
 
-		verify(exactly = 0) { antivirusScanService.scanSynchronously(any(), any(), any(), any()) }
 		verify(exactly = 1) {
-			antivirusScanService.scanAsynchronously(
+			antivirusScanService.scanSynchronously(
 				FileStorageNamespace.DIGITAL,
 				resource.byteArray,
 				innsendingId,
 				"M1",
-				any(),
 			)
 		}
+		verify(exactly = 0) { antivirusScanService.scanAsynchronously(any(), any(), any(), any(), any()) }
 	}
 
 	private fun testResource(): ByteArrayResource {

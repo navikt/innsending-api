@@ -37,6 +37,15 @@ REST API tests and REST-driven feature integration tests both use `ApplicationTe
 
 Moving SQL into a test helper does not remove this exception requirement. Use `ApplicationTestRepository` only when the state cannot be verified through REST responses, receipts, outgoing calls, or another observable boundary. Do not use it as a shortcut for an available REST GET. Keep assertions and bounded waits in the test, not in the repository.
 
+## Test each behaviour at one level
+
+Before adding a test, find where the behaviour is already covered and add only what is missing.
+
+- Test the variants of a rule, such as accepted and rejected input formats, in a unit test of the code that owns the rule. Cover each rule and boundary, and do not add cases that only repeat a rule already covered.
+- In REST tests, verify that the rule is wired into the endpoint. One rejected request per endpoint is enough, with status, error code and the absence of side effects. Do not repeat the unit test's variants through HTTP. Existing success-path tests cover accepted input when their requests already pass through the rule.
+- Do not re-test behaviour that has a dedicated test. `AccessMatrixTest` checks access control for every endpoint, so endpoint tests need no 403 cases unless the endpoint has its own access rule.
+- When reviewing, flag a new test as redundant when a named existing test would catch the same defects.
+
 ## REST test workflow
 
 1. Create the application through REST where practical. Reuse request builders and file fixtures. For states that REST cannot create practically, use existing setup helpers or database builders, keeping setup separate from the action under test.

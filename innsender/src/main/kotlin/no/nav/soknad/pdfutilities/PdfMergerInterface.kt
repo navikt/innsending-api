@@ -5,5 +5,7 @@ interface PdfMergerInterface {
 
 	fun mergeWithPDFBox(docs: List<ByteArray>): ByteArray
 
+	fun mergeWithGotenberg(docs: List<ByteArray>): ByteArray
+
 	fun setPdfMetadata(file: ByteArray, title: String, language: String?): ByteArray
 }

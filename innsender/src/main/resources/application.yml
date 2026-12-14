@@ -58,6 +58,9 @@ cron:
 
 bidrag_applikasjon: 1
 
+personident:
+  allow-synthetic: false
+
 ettersendingsfrist: 14
 
 verifyArchivedApplications:
@@ -103,6 +106,9 @@ spring:
   datasource:
     url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:postgres}?user=${DATABASE_USERNAME:postgres}&password=${DATABASE_PASSWORD:postgres}
 
+personident:
+  allow-synthetic: true
+
 status_log_url: "https://logs.adeo.no"
 
 restconfig:
@@ -147,6 +153,9 @@ spring:
 
   datasource:
     url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:postgres}?user=${DATABASE_USERNAME:postgres}&password=${DATABASE_PASSWORD:postgres}
+
+personident:
+  allow-synthetic: true
 
 status_log_url: "https://logs.adeo.no"
 fil-konvertering_url: ${KONVERTERING_TIL_PDF_URL}
@@ -298,6 +307,9 @@ spring:
   datasource:
     hikari:
       maximum-pool-size: 3
+
+personident:
+  allow-synthetic: true
 
 restconfig:
   sendinn:
