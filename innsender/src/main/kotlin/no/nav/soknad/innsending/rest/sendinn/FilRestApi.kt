@@ -7,6 +7,7 @@ import no.nav.soknad.innsending.exceptions.ResourceNotFoundException
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.security.RequiresCitizen
 import no.nav.soknad.innsending.security.Tilgangskontroll
+import no.nav.soknad.innsending.service.AntivirusScanService
 import no.nav.soknad.innsending.service.DocumentService
 import no.nav.soknad.innsending.service.FilService
 import no.nav.soknad.innsending.service.FilValidatorService
@@ -18,6 +19,7 @@ import no.nav.soknad.innsending.supervision.timer.Timed
 import no.nav.soknad.innsending.util.logging.CombinedLogger
 import no.nav.soknad.innsending.util.mapping.filmetadata.toDto
 import no.nav.soknad.innsending.util.models.kanGjoreEndringer
+import no.nav.soknad.innsending.util.stringextensions.toUUID
 import no.nav.soknad.pdfutilities.KonverterTilPdfInterface
 import org.slf4j.LoggerFactory
 import org.springframework.core.io.ByteArrayResource
@@ -39,6 +41,7 @@ class FilRestApi(
 	private val tilgangskontroll: Tilgangskontroll,
 	private val filService: FilService,
 	private val filValidatorService: FilValidatorService,
+	private val antivirusScanService: AntivirusScanService,
 	private val konverterTilPdf: KonverterTilPdfInterface,
 	private val innsenderMetrics: InnsenderMetrics,
 	private val documentService: DocumentService,
@@ -61,14 +64,19 @@ class FilRestApi(
 			throw ResourceNotFoundException("Vedlegg $vedleggsId eksisterer ikke for søknad $innsendingsId")
 
 		// Ved opplasting av fil skal den valideres (f.eks. lovlig format, summen av størrelsen på filene på et vedlegg må være innenfor max størrelse).
-		val filtype = filValidatorService.validerFil(file.resource, innsendingsId)
-		val opplastet = file.resource.contentAsByteArray
+		val validatedFile = filValidatorService.validateFile(file.resource, innsendingsId)
+		antivirusScanService.scanSynchronously(
+			namespace = FileStorageNamespace.DIGITAL,
+			fileContent = validatedFile.content,
+			innsendingsId = innsendingsId.toUUID(),
+			attachmentId = vedleggsId.toString(),
+		)
 
 		// Alle opplastede filer skal lagres som flatede (dvs. ikke skrivbar PDF) PDFer.
 		val (fil, antallsider) = konverterTilPdf.tilPdf(
-			opplastet,
+			validatedFile.content,
 			soknadDto.innsendingsId!!,
-			filtype = filtype,
+			filtype = validatedFile.fileType,
 			tittel = vedleggDto.tittel,
 			spraak = soknadDto.spraak ?: "nb-NO"
 		)
