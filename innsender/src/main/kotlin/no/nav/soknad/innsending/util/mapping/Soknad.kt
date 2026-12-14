@@ -4,6 +4,7 @@ import no.nav.soknad.arkivering.soknadsmottaker.model.Innsending
 import no.nav.soknad.innsending.exceptions.BackendErrorException
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.OpplastingsStatus
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
@@ -30,6 +31,7 @@ fun mapTilSoknadDb(
 	avsender: AvsenderDto? = null,
 	bruker: BrukerDto? = null,
 	owner: ApplicationOwner? = null,
+	authMode: AuthMode = AuthMode.AUTHENTICATED,
 ) =
 	SoknadDbData(
 		id = id ?: dokumentSoknadDto.id,
@@ -58,11 +60,12 @@ fun mapTilSoknadDb(
 		affecteduser = null,
 		grantuserdigitalaccess = null,
 		owner = owner,
+		authMode = authMode,
 	)
 
-// Keeps the stored row identity and owner, which the DTO does not carry.
+// Keeps the stored row identity, owner, and authMode, which the DTO does not carry.
 fun SoknadDbData.withUpdatedData(application: DokumentSoknadDto, status: SoknadsStatus): SoknadDbData =
-	mapTilSoknadDb(application, innsendingsid, status, id = id, owner = owner)
+	mapTilSoknadDb(application, innsendingsid, status, id = id, owner = owner, authMode = authMode)
 
 fun lagDokumentSoknadDto(
 	soknadDbData: SoknadDbData,
@@ -202,7 +205,7 @@ fun SubmitApplicationRequest.toDokumentSoknadDto(innsendingsId: UUID, clientId: 
 		ettersendingsid = null,
 		innsendtdato = null,
 		visningssteg = null,
-		visningstype = VisningsType.nologin,
+		visningstype = VisningsType.fyllUt,
 		kanlasteoppannet = this.otherUploadAvailable,
 		forsteinnsendingsdato = null,
 		ettersendingsfrist = null,
@@ -214,6 +217,7 @@ fun SubmitApplicationRequest.toDokumentSoknadDto(innsendingsId: UUID, clientId: 
 		affecteduser = null,
 		grantuserdigitalaccess = this.grantUserDigitalAccess,
 		owner = null,
+		authMode = AuthMode.UNAUTHENTICATED,
 	)
 }
 
@@ -243,13 +247,11 @@ fun SoknadDbData.createMainDocument(variant: Boolean = false, status: Opplasting
 	)
 }
 
-fun DokumentSoknadDto.getFileStorageNamespace(): FileStorageNamespace = this.visningsType.getFileStorageNamespace()
+fun SoknadDbData.getFileStorageNamespace(): FileStorageNamespace = this.authMode.getFileStorageNamespace()
 
-fun VisningsType?.getFileStorageNamespace(): FileStorageNamespace {
-	return when (this) {
-		VisningsType.nologin -> FileStorageNamespace.NOLOGIN
-		else -> FileStorageNamespace.DIGITAL
-	}
+fun AuthMode.getFileStorageNamespace(): FileStorageNamespace = when (this) {
+	AuthMode.UNAUTHENTICATED -> FileStorageNamespace.NOLOGIN
+	AuthMode.AUTHENTICATED -> FileStorageNamespace.DIGITAL
 }
 
 fun translate(
@@ -258,11 +260,12 @@ fun translate(
 	avsenderDto: AvsenderDto,
 	brukerDto: BrukerDto?,
 	grantUserDigitalAccess: Boolean?,
+	authMode: AuthMode,
 ): Innsending {
 	return Innsending(
 		innsendingsId = soknadDto.innsendingsId!!,
 		ettersendelseTilId = soknadDto.ettersendingsId,
-		kanal = if (soknadDto.visningsType == VisningsType.nologin) "NAV_NO_UINNLOGGET" else "NAV_NO",
+		kanal = if (authMode == AuthMode.UNAUTHENTICATED) "NAV_NO_UINNLOGGET" else "NAV_NO",
 		avsenderDto = avsenderDto.toArkiveringAvsenderDto(),
 		brukerDto = brukerDto?.let { translate(it) },
 		tema = soknadDto.tema,

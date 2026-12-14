@@ -8,6 +8,7 @@ import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.model.*
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.service.DocumentService
 import no.nav.soknad.innsending.service.config.ConfigDefinition
@@ -154,6 +155,7 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 			.assertSuccess()
 			.body
 		assertEquals(submitResponse.mainDocumentFileId, null, "Skal ikke returnere hoveddokumentRef ved nologin")
+		assertNull(submitResponse.ettersendingsId, "Skal ikke opprette automatisk ettersending ved nologin")
 		assertEquals(1, submitResponse.attachments?.filter { it.uploadStatus == OpplastingsStatusDto.SendSenere }?.size)
 		assertEquals(3, submitResponse.attachments?.filter { it.uploadStatus == OpplastingsStatusDto.Innsendt }?.size)
 		assertEquals(0, submitResponse.attachments?.filter { it.uploadStatus == OpplastingsStatusDto.SendesAvAndre }?.size)
@@ -181,10 +183,15 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 				capture(slotAvsender),
 				captureNullable(slotBruker),
 				eq(true),
+				eq(AuthMode.UNAUTHENTICATED),
 			)
 		}
 
 		assertEquals(innsendingId, slotSoknad.captured.innsendingsId)
+		assertEquals(VisningsType.fyllUt, slotSoknad.captured.visningsType)
+		verify(atLeast = 1) {
+			documentService.saveMainDocument(FileStorageNamespace.NOLOGIN, UUID.fromString(innsendingId), any(), any(), any(), any())
+		}
 		val expectedUser = BrukerDto(id = TokenGenerator.subject, idType = BrukerDto.IdType.FNR)
 		assertTrue(slotBruker.captured == expectedUser, "The submission must retain the request user")
 		assertTrue(slotAvsender.captured == sender, "The submission must retain the request sender")
@@ -249,7 +256,9 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 				capture(slotSoknad),
 				capture(slotVedleggsliste),
 				capture(slotAvsender),
-				captureNullable(slotBruker)
+				captureNullable(slotBruker),
+				isNull(),
+				eq(AuthMode.UNAUTHENTICATED),
 			)
 		}
 
@@ -335,6 +344,7 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 				capture(slotAvsender),
 				captureNullable(slotBruker),
 				isNull(),
+				eq(AuthMode.UNAUTHENTICATED),
 			)
 		}
 		assertNull(slotBruker.captured)
@@ -352,6 +362,8 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 		await().atMost(Duration.ofSeconds(5)).untilAsserted {
 			val stored = storedApplications.findBySubmissionId(applicationId)
 			assertEquals(SoknadsStatus.Innsendt, stored.status)
+			assertEquals(AuthMode.UNAUTHENTICATED, stored.authMode)
+			assertEquals(VisningsType.fyllUt, stored.displayType)
 			assertTrue(stored.ownerIsSqlNull, "No-login ownership must remain SQL NULL")
 			assertNull(stored.owner)
 			assertTrue(stored.userId == requestUser, "The stored user identity must retain its request meaning")
@@ -362,6 +374,7 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 		}
 		verify(exactly = 0) {
 			notificationPublisher.opprettBrukernotifikasjon(match { it.soknadRef.innsendingId == applicationId })
+			notificationPublisher.avsluttBrukernotifikasjon(match { it.innsendingId == applicationId })
 		}
 	}
 
@@ -414,7 +427,7 @@ class NologinApplicationRestApiTest : ApplicationTest() {
 				assertEquals("errorCode.forbidden", it.errorCode)
 			}
 
-		verify(exactly = 0) { soknadsmottaker.sendInnSoknad(any(), any(), any(), any(), any()) }
+		verify(exactly = 0) { soknadsmottaker.sendInnSoknad(any(), any(), any(), any(), any(), any()) }
 	}
 
 }

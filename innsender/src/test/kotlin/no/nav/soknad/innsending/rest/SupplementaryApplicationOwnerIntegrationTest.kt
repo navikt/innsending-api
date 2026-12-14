@@ -14,6 +14,7 @@ import no.nav.soknad.innsending.model.InnsendtVedleggDto
 import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.SoknadRepository
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
 import no.nav.soknad.innsending.repository.domain.models.SoknadDbData
@@ -108,7 +109,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 	@Test
 	fun `local no-login original is skipped in favour of an older authenticated original with SQL null owner`() {
 		val original = historicalApplication(submittedAt = LocalDateTime.now().minusDays(2))
-		historicalApplication(viewType = VisningsType.nologin)
+		historicalApplication(authMode = AuthMode.UNAUTHENTICATED)
 		val request = OpprettEttersendingTestBuilder().skjemanr(formNumber).build()
 
 		val created = api.createEttersending(request).assertHttpStatus(HttpStatus.CREATED).body.also(::trackCreated)
@@ -119,7 +120,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 
 	@Test
 	fun `archived original marked no-login locally is skipped even if the archive channel says otherwise`() {
-		val ignored = historicalApplication(userId = otherPerson, viewType = VisningsType.nologin)
+		val ignored = historicalApplication(userId = otherPerson, authMode = AuthMode.UNAUTHENTICATED)
 		val original = historicalApplication(userId = otherPerson, submittedAt = LocalDateTime.now().minusDays(2))
 		stubArchive(archiveRecord(ignored.innsendingsid), archiveRecord(original.innsendingsid, daysAgo = 2))
 		val request = OpprettEttersendingTestBuilder().skjemanr(formNumber).build()
@@ -145,7 +146,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 
 	@Test
 	fun `only no-login originals results in a standalone Nav task`() {
-		val ignored = historicalApplication(userId = navTaskPerson, viewType = VisningsType.nologin)
+		val ignored = historicalApplication(userId = navTaskPerson, authMode = AuthMode.UNAUTHENTICATED)
 		stubArchive(
 			archiveRecord(ignored.innsendingsid, channel = "NAV_NO_UINNLOGGET"),
 			archiveRecord(UUID.randomUUID().toString(), channel = "NAV_NO_UINNLOGGET", daysAgo = 2),
@@ -163,6 +164,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 		userId: String = TokenGenerator.subject,
 		owner: ApplicationOwner? = null,
 		viewType: VisningsType = VisningsType.fyllUt,
+		authMode: AuthMode = AuthMode.AUTHENTICATED,
 		submittedAt: LocalDateTime = LocalDateTime.now().minusDays(1),
 	): SoknadDbData {
 		// REST cannot create pre-release SQL NULL owners, past submission dates, or stored owners distinct from the user.
@@ -170,6 +172,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 			SoknadDbDataTestBuilder(
 				skjemanr = formNumber, brukerId = userId, status = SoknadsStatus.Innsendt,
 				innsendtdato = submittedAt, visningsType = viewType, arkiveringsStatus = ArkiveringsStatus.Arkivert,
+				authMode = authMode,
 			).build().copy(owner = owner),
 		).also { fixtureIds.add(it.innsendingsid) }
 	}
@@ -212,7 +215,7 @@ class SupplementaryApplicationOwnerIntegrationTest : ApplicationTest() {
 		assertEquals(originalId, notification.soknadRef.groupId)
 		assertEquals(expectedPersonId, notification.soknadRef.personId, "Release one must retain the legacy notification recipient")
 		verify(exactly = 1) { notificationTarget.opprettBrukernotifikasjon(match { it.soknadRef.innsendingId == id }) }
-		verify(exactly = 0) { receiverTarget.sendInnSoknad(match { it.innsendingsId == id }, any(), any(), any(), any()) }
+		verify(exactly = 0) { receiverTarget.sendInnSoknad(match { it.innsendingsId == id }, any(), any(), any(), any(), any()) }
 	}
 
 	private fun assertOwner(created: DokumentSoknadDto, expected: ApplicationOwner?) {

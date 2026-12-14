@@ -2,8 +2,8 @@ package no.nav.soknad.innsending.repository
 
 import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
-import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.SoknadDbData
 import jakarta.persistence.LockModeType
@@ -160,10 +160,7 @@ interface SoknadRepository : JpaRepository<SoknadDbData, Long> {
 	): List<SoknadDbData>
 
 
-	@Query(
-		value = "SELECT COUNT(*) FROM soknad WHERE innsendtdato > :since AND visningstype = CAST(:visningsType AS VARCHAR)",
-		nativeQuery = true
-	)
-	fun countRecentlySubmitted(visningsType: VisningsType, since: LocalDateTime): Long
+	@Query("SELECT COUNT(s) FROM SoknadDbData s WHERE s.innsendtdato > :since AND s.authMode = :authMode")
+	fun countRecentlySubmitted(@Param("authMode") authMode: AuthMode, @Param("since") since: LocalDateTime): Long
 
 }

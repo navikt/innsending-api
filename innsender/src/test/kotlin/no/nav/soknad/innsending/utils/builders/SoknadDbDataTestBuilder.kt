@@ -4,6 +4,7 @@ import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.SoknadDbData
 import no.nav.soknad.innsending.util.Constants.DEFAULT_LEVETID_OPPRETTET_SOKNAD
@@ -36,7 +37,8 @@ data class SoknadDbDataTestBuilder(
 	var brukerType: BrukerDto.IdType? = BrukerDto.IdType.FNR,
 	var avsenderId: String? = null,
 	var avsenderType: AvsenderDto.IdType? = null,
-	var avsenderNavn: String? = null
+	var avsenderNavn: String? = null,
+	var authMode: AuthMode = AuthMode.AUTHENTICATED,
 ) {
 	fun build() = SoknadDbData(
 		id = id,
@@ -61,5 +63,6 @@ data class SoknadDbDataTestBuilder(
 		skalslettesdato = skalslettesdato,
 		brukertype = BrukerDto.IdType.FNR,
 		avsender = if (avsenderId == null && avsenderNavn == null) {null} else {AvsenderDto(id=avsenderId, navn=avsenderNavn, idType = avsenderType ?: AvsenderDto.IdType.FNR ) },
+		authMode = authMode,
 	)
 }

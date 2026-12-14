@@ -5,9 +5,13 @@ import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.innsending.exceptions.ResourceNotFoundException
 import no.nav.soknad.innsending.model.DokumentSoknadDto
 import no.nav.soknad.innsending.model.PatchVedleggDto
+import no.nav.soknad.innsending.model.VisningsType
+import no.nav.soknad.innsending.repository.SoknadRepository
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.util.mapping.mapTilSoknadDb
 import no.nav.soknad.innsending.utils.Hjelpemetoder
+import no.nav.soknad.innsending.utils.builders.SoknadDbDataTestBuilder
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -42,6 +46,9 @@ class RepositoryUtilsTest : ApplicationTest() {
 
 	@Autowired
 	private lateinit var jdbc: JdbcTemplate
+
+	@Autowired
+	private lateinit var soknadRepository: SoknadRepository
 
 	@Test
 	fun `application lock blocks a competing transaction until committed state can be read`() {
@@ -356,5 +363,37 @@ class RepositoryUtilsTest : ApplicationTest() {
 			repo.lagreSoknad(mapTilSoknadDb(dokumentSoknadDto, innsendingsId, SoknadsStatus.SlettetAvBruker, dbData.id))
 		}
 		assertTrue { exception.message!!.contains("Feil i lagring av søknad") }
+	}
+
+	@Test
+	fun `countRecentlySubmitted counts only matching authMode after cutoff`() {
+		val now = java.time.LocalDateTime.now()
+		val cutoff = now.minusMinutes(10)
+		val saved = listOf(
+			SoknadDbDataTestBuilder(
+				status = SoknadsStatus.Innsendt,
+				visningsType = VisningsType.fyllUt,
+				authMode = AuthMode.UNAUTHENTICATED,
+				innsendtdato = now.minusMinutes(5),
+			).build(),
+			SoknadDbDataTestBuilder(
+				status = SoknadsStatus.Innsendt,
+				visningsType = VisningsType.fyllUt,
+				authMode = AuthMode.AUTHENTICATED,
+				innsendtdato = now.minusMinutes(5),
+			).build(),
+			SoknadDbDataTestBuilder(
+				status = SoknadsStatus.Innsendt,
+				visningsType = VisningsType.fyllUt,
+				authMode = AuthMode.UNAUTHENTICATED,
+				innsendtdato = now.minusMinutes(20),
+			).build(),
+		).map { soknadRepository.save(it) }
+
+		try {
+			assertEquals(1L, soknadRepository.countRecentlySubmitted(AuthMode.UNAUTHENTICATED, cutoff))
+		} finally {
+			soknadRepository.deleteAll(saved)
+		}
 	}
 }

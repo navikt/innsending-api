@@ -2274,7 +2274,7 @@ components:
     VisningsType:
       type: string
       enum: [ "fyllUt", "dokumentinnsending", "ettersending", "lospost", "nologin" ]
-      description: Angir visningsmodus gitt opphav til søknaden
+      description: Angir innsendingstype og visningsmodus. Verdien "nologin" er utdatert og brukes ikke for nye søknader.
 
 
 security: [ ]

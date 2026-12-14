@@ -28,6 +28,7 @@ erDiagram
         jsonb avsender
         jsonb affecteduser
         jsonb owner
+        varchar auth_mode
     }
     vedlegg {
         bigint id PK
@@ -83,7 +84,7 @@ Metadata om søknaden, eier, hvem den gjelder, avsender, status og frister.
 | `endretdato` | `timestamptz` | Nei | UTC-uttrykk | Sist endret |
 | `innsendtdato` | `timestamptz` | Ja | Ingen | Innsendingstidspunkt |
 | `visningssteg` | `integer` | Ja | Ingen | Steg i brukerflaten |
-| `visningstype` | `varchar(40)` | Ja | Ingen | Visningsmodus for søknaden |
+| `visningstype` | `varchar(40)` | Ja | Ingen | Innsendingstype og visningsmodus |
 | `kanlasteoppannet` | `boolean` | Ja | Ingen | Om andre vedlegg kan lastes opp |
 | `forsteinnsendingsdato` | `timestamptz` | Ja | Ingen | Første innsending i ettersendingsløpet |
 | `ettersendingsfrist` | `integer` | Ja | `14` | Frist i dager |
@@ -96,6 +97,7 @@ Metadata om søknaden, eier, hvem den gjelder, avsender, status og frister.
 | `avsender` | `jsonb` | Ja | Ingen | Avsender |
 | `grantuserdigitalaccess` | `boolean` | Ja | Ingen | Ønske om digital tilgang |
 | `owner` | `jsonb` | Ja | Ingen | Eieridentifikasjon med `id` og `idType` |
+| `auth_mode` | `varchar(32)` | Nei | `'authenticated'` | Autentiseringsmodus for søknaden (`authenticated` eller `unauthenticated`) |
 
 `owner`, `affecteduser` og `avsender` er separate JSON-verdier. Attributtene i JSON-objektene er ikke egne kolonner eller fremmednøkler.
 
@@ -185,7 +187,7 @@ Alle tabellene har `id` som primærnøkkel. `soknad.innsendingsid` og `config.ke
 
 | Tabell | Indekser utover primærnøkkelen |
 | --- | --- |
-| `soknad` | Unik indeks på `innsendingsid`, samt vanlige indekser på `innsendingsid`, `brukerid`, `status`, `opprettetdato` og `arkiveringsstatus`. Partiell indeks `soknad_owner_status_idx` på `owner ->> 'idType'`, `owner ->> 'id'` og `status` for digitale visningstyper (`'0'` til `'3'`) |
+| `soknad` | Unik indeks på `innsendingsid`, samt vanlige indekser på `innsendingsid`, `brukerid`, `status`, `opprettetdato` og `arkiveringsstatus`. Partiell indeks `soknad_owner_status_idx` på `owner ->> 'idType'`, `owner ->> 'id'` og `status` for rader med `auth_mode = 'authenticated'` |
 | `vedlegg` | `soknadsid` |
 | `fil` | `vedleggsid` |
 | `hendelse` | `innsendingsid`, `hendelsetype`, `applikasjon`, `skjemanr` og `tema` |
@@ -193,14 +195,15 @@ Alle tabellene har `id` som primærnøkkel. `soknad.innsendingsid` og `config.ke
 
 Databasen har ingen views. Triggeren `before_update_soknad_guard` bruker funksjonen `prevent_illegal_status_change_for_soknad()` til å begrense statusendringer fra `Innsendt` og `KlarForInnsending`. `Innsendt` kan ikke endres til en annen ikke-null status. Fra `KlarForInnsending` tillates samme status eller `Innsendt`.
 
-## Statusverdier
+## Status- og kodeverdier
 
-Statusene lagres som tekst med disse enum-navnene.
+Disse feltene lagres som tekst med faste verdier.
 
 | Felt | Verdier |
 | --- | --- |
 | `soknad.status` | `Opprettet`, `Utfylt`, `Innsendt`, `SlettetAvBruker`, `AutomatiskSlettet`, `KlarForInnsending` |
 | `soknad.arkiveringsstatus` | `IkkeSatt`, `Arkivert`, `ArkiveringFeilet` |
+| `soknad.auth_mode` | `authenticated`, `unauthenticated` |
 | `vedlegg.status` | `IKKE_VALGT`, `SEND_SENERE`, `LASTET_OPP`, `SEND_I_POST`, `SENDES_AV_ANDRE`, `SENDES_IKKE`, `INNSENDT`, `LASTET_OPP_IKKE_RELEVANT_LENGER`, `HAR_IKKE_DOKUMENTASJON`, `LEVERT_DOKUMENTASJON_TIDLIGERE`, `NAV_KAN_HENTE_DOKUMENTASJON`, `KLAR_FOR_INNSENDING` |
 | `hendelse.hendelsetype` | `Ukjent`, `Opprettet`, `Endret`, `SlettetAvBruker`, `SlettetAvSystem`, `SlettetPermanentAvBruker`, `SlettetPermanentAvSystem`, `KlarForInnsending`, `Innsendt`, `Arkivert`, `ArkiveringFeilet`, `Utfylt` |
 
@@ -261,3 +264,5 @@ Dokumentasjonen bygger på følgende migreringsskript, listet i kjørerekkefølg
 | `V1.44__soknad_add_owner.sql` | Legger til nullable `owner` som JSONB uten default eller utfylling av eksisterende data |
 | `V1.45__soknad_backfill_owner.sql` | Fyller manglende `owner` fra `brukerid` for digitale visningstyper |
 | `V1.46__soknad_owner_index.sql` | Oppretter `soknad_owner_status_idx` med `CREATE INDEX CONCURRENTLY` |
+| `V1.47__soknad_add_auth_mode.sql` | Legger til `auth_mode`, fyller eksisterende rader og flytter `visningstype = '4'` til `'0'` |
+| `V1.48__soknad_owner_index_auth_mode.sql` | Bytter filteret i `soknad_owner_status_idx` til `auth_mode = 'authenticated'` med `CREATE INDEX CONCURRENTLY` |

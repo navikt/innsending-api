@@ -1,6 +1,8 @@
 package no.nav.soknad.innsending.supervision
 
 import io.prometheus.metrics.model.registry.PrometheusRegistry
+import no.nav.soknad.innsending.model.VisningsType
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.security.TokenValidationOutcome
 import no.nav.soknad.innsending.security.TokenValidationResult
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -101,6 +103,21 @@ class InnsenderMetricsTest {
 
 		assertEquals(2.0, innsenderMetrics.getTokenValidationCount(ok))
 		assertEquals(1.0, innsenderMetrics.getTokenValidationCount(inactive))
+	}
+
+	@Test
+	fun testSubmissionsCounterSeparatesVisningstypeAndAuthMode() {
+		innsenderMetrics.incSubmissionsCounter(VisningsType.fyllUt, AuthMode.AUTHENTICATED)
+		innsenderMetrics.incSubmissionsCounter(VisningsType.fyllUt, AuthMode.AUTHENTICATED)
+		innsenderMetrics.incSubmissionsCounter(VisningsType.fyllUt, AuthMode.UNAUTHENTICATED)
+		innsenderMetrics.incSubmissionsCounter(VisningsType.ettersending, AuthMode.AUTHENTICATED)
+		innsenderMetrics.incSubmissionsCounter(null, AuthMode.UNAUTHENTICATED)
+
+		assertEquals(2.0, innsenderMetrics.getSubmissionsCounter(VisningsType.fyllUt, AuthMode.AUTHENTICATED))
+		assertEquals(1.0, innsenderMetrics.getSubmissionsCounter(VisningsType.fyllUt, AuthMode.UNAUTHENTICATED))
+		assertEquals(1.0, innsenderMetrics.getSubmissionsCounter(VisningsType.ettersending, AuthMode.AUTHENTICATED))
+		assertEquals(0.0, innsenderMetrics.getSubmissionsCounter(VisningsType.ettersending, AuthMode.UNAUTHENTICATED))
+		assertEquals(1.0, innsenderMetrics.getSubmissionsCounter(null, AuthMode.UNAUTHENTICATED))
 	}
 
 }

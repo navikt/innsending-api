@@ -13,6 +13,7 @@ import no.nav.soknad.innsending.repository.SoknadRepository
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.SoknadDbData
 import no.nav.soknad.innsending.util.Constants
+import no.nav.soknad.innsending.util.dokumentsoknad.isUnauthenticatedSubmission
 import no.nav.soknad.innsending.util.mapping.toOffsetDateTime
 import no.nav.soknad.innsending.util.soknaddbdata.getSkjemaPath
 import no.nav.soknad.innsending.util.soknaddbdata.isEttersending
@@ -62,6 +63,10 @@ class BrukernotifikasjonPublisher(
 			logger.info("Fant ikke søknad med innsendingsId ${inputSoknad.innsendingsid} i databasen, kan ikke publisere brukernotifikasjon")
 			return false
 		}
+		if (soknad.authMode.isUnauthenticatedSubmission()) {
+			logger.info("${soknad.innsendingsid}: Uinnlogget søknad skal ikke publisere brukernotifikasjon")
+			return false
+		}
 		if (soknad.brukerid.isNullOrEmpty()) {
 			logger.info("${soknad.innsendingsid}: Brukerid mangler, kan ikke publisere brukernotifikasjon")
 			return false
@@ -109,6 +114,10 @@ class BrukernotifikasjonPublisher(
 	fun closeNotification(soknad: SoknadDbData): Boolean {
 		if (!notifikasjonConfig.publisereEndringer) {
 			return true
+		}
+		if (soknad.authMode.isUnauthenticatedSubmission()) {
+			logger.info("${soknad.innsendingsid}: Uinnlogget søknad har ikke brukernotifikasjon å avslutte")
+			return false
 		}
 		if (soknad.brukerid.isNullOrEmpty()) {
 			logger.info("${soknad.innsendingsid}: Brukerid mangler, kan ikke avslutte brukernotifikasjon")

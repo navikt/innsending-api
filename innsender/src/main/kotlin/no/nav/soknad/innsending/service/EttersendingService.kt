@@ -4,6 +4,7 @@ import no.nav.soknad.innsending.consumerapis.kodeverk.KodeverkType.*
 import no.nav.soknad.innsending.exceptions.ExceptionHelper
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.OpplastingsStatus
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
@@ -96,6 +97,7 @@ class EttersendingService(
 				affecteduser = affectedUser,
 				grantuserdigitalaccess = grantUserDigitalAccess,
 				owner = owner,
+				authMode = AuthMode.AUTHENTICATED,
 			)
 		)
 	}
@@ -365,11 +367,11 @@ class EttersendingService(
 		kandidater: Map<String, SoknadDbData>,
 		personIdenter: List<String>,
 	): Boolean {
-		if (soknad.visningstype.isUnauthenticatedSubmission() || !gjelderBruker(soknad, personIdenter)) return false
+		if (soknad.authMode.isUnauthenticatedSubmission() || !gjelderBruker(soknad, personIdenter)) return false
 		val koblingsId = soknad.ettersendingsid ?: return true
 		if (koblingsId == soknad.innsendingsid) return true
 		val original = kandidater[koblingsId] ?: return false
-		return !original.visningstype.isUnauthenticatedSubmission() && gjelderBruker(original, personIdenter) &&
+		return !original.authMode.isUnauthenticatedSubmission() && gjelderBruker(original, personIdenter) &&
 			(original.ettersendingsid == null || original.ettersendingsid == original.innsendingsid)
 	}
 
@@ -437,7 +439,7 @@ class EttersendingService(
 		val arkiverteSoknader = getArkiverteEttersendinger(ettersending.skjemanr, brukerId)
 			.filter { it.innsendingsId !in avvisteReferanser }
 			.filterNot { archived ->
-				archived.innsendingsId?.let { repo.finnSoknadDb(it) }?.visningstype.isUnauthenticatedSubmission()
+				archived.innsendingsId?.let { repo.finnSoknadDb(it) }?.authMode.isUnauthenticatedSubmission()
 			}
 
 		return createEttersendingWithExistingSoknader(

@@ -16,6 +16,7 @@ import no.nav.soknad.innsending.exceptions.ResourceNotFoundException
 import no.nav.soknad.innsending.model.*
 import no.nav.soknad.innsending.repository.FilRepository
 import no.nav.soknad.innsending.repository.SoknadRepository
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
 import no.nav.soknad.innsending.service.DocumentService
 import no.nav.soknad.innsending.service.FilService
@@ -195,10 +196,11 @@ class FyllutRestApiTest : ApplicationTest() {
 		val opprettetSoknadResponse = api.createSoknad(skjemaDto)
 			.assertSuccess()
 		assertTrue(opprettetSoknadResponse.body.brukerId == TokenGenerator.subject, "Creation must use the token identity")
-		// Owner is internal and cannot be read through REST.
+		// Owner and auth_mode are internal and cannot be read through REST.
 		val stored = storedApplications.findBySubmissionId(opprettetSoknadResponse.body.innsendingsId!!)
 		assertFalse(stored.ownerIsSqlNull)
 		assertTrue(stored.owner == ApplicationOwner.person(TokenGenerator.subject), "Creation must persist the authenticated owner")
+		assertEquals(AuthMode.AUTHENTICATED, stored.authMode)
 
 		val hoveddokumentMedFil = SkjemaDokumentDtoTestBuilder(tittel = "Application for one-time grant at birth").asHovedDokument("NAV 10-07.41", withFile = true).build()
 		val utFyltSkjemaDto = SkjemaDtoTestBuilder( skjemanr="NAV 10-07.41", tittel = "Application for one-time grant at birth", vedleggsListe = listOf(t7Vedlegg, n6Vedlegg))
@@ -700,10 +702,11 @@ class FyllutRestApiTest : ApplicationTest() {
 		val fetched = api.getSoknadSendinn(innsendingsId).assertHttpStatus(HttpStatus.OK).body
 		assertTrue(fetched.brukerId == TokenGenerator.subject, "Updates must retain the existing user identity")
 		assertEquals("en", fetched.spraak)
-		// Owner is not exposed by REST; updates must preserve the stored value.
+		// Owner and auth_mode are not exposed by REST; updates must preserve the stored values.
 		val stored = storedApplications.findBySubmissionId(innsendingsId)
 		assertEquals(!ownerPresent, stored.ownerIsSqlNull)
 		assertTrue(stored.owner == owner, "Updates must preserve the historical owner")
+		assertEquals(AuthMode.AUTHENTICATED, stored.authMode)
 
 		assertEquals("en", oppdatertSoknad.spraak, "Språk er oppdatert")
 		assertNotEquals(dokumentSoknadDto.spraak, oppdatertSoknad.spraak, "Språk er oppdatert")

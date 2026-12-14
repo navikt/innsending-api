@@ -19,6 +19,7 @@ import no.nav.soknad.innsending.model.SkjemaDto
 import no.nav.soknad.innsending.model.SoknadFile
 import no.nav.soknad.innsending.model.SoknadsStatusDto
 import no.nav.soknad.innsending.model.VedleggDto
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.service.InnsendingService
 import no.nav.soknad.innsending.service.ScheduledOperationsService
 import no.nav.soknad.innsending.service.config.ConfigDefinition
@@ -157,7 +158,7 @@ class SubmissionPreparationFailureTest : ApplicationTest() {
 			mainDocumentAlt = dailyTravelJson(),
 		)
 			.assertHttpStatus(HttpStatus.OK)
-		assertArchivedOnceWithCompleteDocuments(innsendingsId)
+		assertArchivedOnceWithCompleteDocuments(innsendingsId, AuthMode.UNAUTHENTICATED)
 	}
 
 	@Test
@@ -256,7 +257,10 @@ class SubmissionPreparationFailureTest : ApplicationTest() {
 		).runSendInSupervision()
 	}
 
-	private fun assertArchivedOnceWithCompleteDocuments(innsendingsId: String) {
+	private fun assertArchivedOnceWithCompleteDocuments(
+		innsendingsId: String,
+		expectedAuthMode: AuthMode = AuthMode.AUTHENTICATED,
+	) {
 		val documents = slot<List<VedleggDto>>()
 		verify(timeout = 5000, exactly = 1) {
 			soknadsmottaker.sendInnSoknad(
@@ -265,6 +269,7 @@ class SubmissionPreparationFailureTest : ApplicationTest() {
 				any(),
 				any(),
 				any(),
+				eq(expectedAuthMode),
 			)
 		}
 		assertCompleteDocuments(innsendingsId, documents.captured)

@@ -7,6 +7,7 @@ import io.prometheus.metrics.core.metrics.Histogram
 import io.prometheus.metrics.core.metrics.Summary
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import no.nav.soknad.innsending.model.VisningsType
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.security.TokenValidationOutcome
 import org.springframework.beans.factory.config.ConfigurableBeanFactory
 import org.springframework.context.annotation.Scope
@@ -63,10 +64,16 @@ class InnsenderMetrics(private val registry: PrometheusRegistry) {
 
 	private var submissionsCounter = registerCounter(
 		"submissions_total", "Number of submitted applications",
-		listOf("visningstype")
+		listOf("visningstype", "auth_mode")
 	).also { counter ->
-		val possibleLabelValues = VisningsType.entries.map { it.value }.toTypedArray() + missingVisningstype
-		possibleLabelValues.forEach { counter.initLabelValues(it) }
+		val visningstypeValues = VisningsType.entries
+			.filterNot { it == VisningsType.nologin }
+			.map { it.value } + missingVisningstype
+		visningstypeValues.forEach { visningstype ->
+			AuthMode.entries.forEach { authMode ->
+				counter.initLabelValues(visningstype, authMode.dbValue)
+			}
+		}
 	}
 
 	var fileNumberOfPagesSummary = registerSummary(fileNumberOfPages, fileNumberOfPagesHelp)
@@ -155,8 +162,11 @@ class InnsenderMetrics(private val registry: PrometheusRegistry) {
 	fun incOperationsErrorCounter(operation: String, tema: String) =
 		operationsErrorCounter.labelValues(operation, tema, appName).inc()
 
-	fun incSubmissionsCounter(visningstype: VisningsType?) =
-		submissionsCounter.labelValues(visningstype?.value ?: missingVisningstype).inc()
+	fun incSubmissionsCounter(visningstype: VisningsType?, authMode: AuthMode) =
+		submissionsCounter.labelValues(visningstype?.value ?: missingVisningstype, authMode.dbValue).inc()
+
+	fun getSubmissionsCounter(visningstype: VisningsType?, authMode: AuthMode): Double =
+		submissionsCounter.labelValues(visningstype?.value ?: missingVisningstype, authMode.dbValue).get()
 
 	fun startOperationHistogramLatency(operation: String): Timer? =
 		operationLatencyHistogram.labelValues(operation, appName).startTimer()

@@ -5,6 +5,7 @@ import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
 import no.nav.soknad.innsending.model.VisningsType
 import no.nav.soknad.innsending.repository.domain.enums.ArkiveringsStatus
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.utils.ApplicationOwnerConverter
 import no.nav.soknad.innsending.repository.domain.utils.AvsenderDtoConverter
@@ -59,5 +60,6 @@ data class SoknadDbData(
 	@Convert(converter = ApplicationOwnerConverter::class)
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "owner", columnDefinition = "jsonb", updatable = false) val owner: ApplicationOwner? = null,
+	@Column(name = "auth_mode", columnDefinition = "varchar", nullable = false, updatable = false) val authMode: AuthMode = AuthMode.AUTHENTICATED,
 
 	)

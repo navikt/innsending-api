@@ -1,6 +1,6 @@
 package no.nav.soknad.innsending.util
 
-import no.nav.soknad.innsending.model.VisningsType
+import no.nav.soknad.innsending.repository.domain.enums.AuthMode
 import no.nav.soknad.innsending.safselvbetjening.generated.enums.Kanal
 import no.nav.soknad.innsending.util.dokumentsoknad.isUnauthenticatedSubmission
 import org.junit.jupiter.api.Test
@@ -9,12 +9,10 @@ import kotlin.test.assertTrue
 
 class ApplicationAuthenticationTest {
 	@Test
-	fun `only the explicit no-login view type identifies an unauthenticated local submission`() {
-		assertTrue(VisningsType.nologin.isUnauthenticatedSubmission())
-		VisningsType.entries.filterNot { it == VisningsType.nologin }.forEach {
-			assertFalse(it.isUnauthenticatedSubmission())
-		}
-		assertFalse((null as VisningsType?).isUnauthenticatedSubmission())
+	fun `only the unauthenticated auth mode identifies an unauthenticated local submission`() {
+		assertTrue(AuthMode.UNAUTHENTICATED.isUnauthenticatedSubmission())
+		assertFalse(AuthMode.AUTHENTICATED.isUnauthenticatedSubmission())
+		assertFalse((null as AuthMode?).isUnauthenticatedSubmission())
 	}
 
 	@Test
