@@ -31,6 +31,7 @@ import no.nav.soknad.innsending.model.SetConfigRequest
 import no.nav.soknad.innsending.model.SkjemaDto
 import no.nav.soknad.innsending.model.SoknadFile
 import no.nav.soknad.innsending.model.SoknadType
+import no.nav.soknad.innsending.model.SubmissionType
 import no.nav.soknad.innsending.model.SubmitApplicationRequest
 import no.nav.soknad.innsending.model.VedleggDto
 import no.nav.soknad.innsending.service.config.ConfigDefinition
@@ -563,6 +564,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		avsender: AvsenderDto? = null,
 		grantUserDigitalAccess: Boolean? = null,
 		mainDocumentAlt: ByteArray? = null,
+		submissionType: SubmissionType? = null,
 	): InnsendingApiResponse<ApplicationSubmissionResponse> {
 		val token: String = authToken ?: TokenGenerator(mockOAuth2Server).lagAzureM2MToken(listOf("nologin-access"))
 		val headers = Hjelpemetoder.createHeaders(token, MediaType.APPLICATION_JSON)
@@ -580,6 +582,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 			bruker = brukerId,
 			avsender = avsender,
 			grantUserDigitalAccess = grantUserDigitalAccess,
+			submissionType = submissionType,
 		)
 		val httpEntity = HttpEntity(request, headers)
 
@@ -647,6 +650,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 		avsender: AvsenderDto? = null,
 		grantUserDigitalAccess: Boolean? = null,
 		mainDocumentAlt: ByteArray? = null,
+		submissionType: SubmissionType? = null,
 	): InnsendingApiResponse<ApplicationSubmissionResponse> {
 		val token: String = authToken ?: TokenGenerator(mockOAuth2Server).lagTokenXToken()
 		val headers = Hjelpemetoder.createHeaders(token, MediaType.APPLICATION_JSON)
@@ -664,6 +668,7 @@ class ApiWebClient(val webTestClient_: WebTestClient, val serverPort: Int, val m
 			bruker = bruker,
 			avsender = avsender,
 			grantUserDigitalAccess = grantUserDigitalAccess,
+			submissionType = submissionType,
 		)
 		val httpEntity = HttpEntity(request, headers)
 

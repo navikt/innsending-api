@@ -19,6 +19,7 @@ import no.nav.soknad.innsending.util.models.hoveddokumentVariant
 import no.nav.soknad.innsending.util.models.sletteDato
 import no.nav.soknad.innsending.util.models.vedleggsListeUtenHoveddokument
 import no.nav.soknad.innsending.util.soknaddbdata.getSkjemaPath
+import no.nav.soknad.innsending.util.validators.isSubsequentSubmission
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -202,10 +203,10 @@ fun SubmitApplicationRequest.toDokumentSoknadDto(innsendingsId: UUID, clientId: 
 		opprettetdato = now,
 		endretdato = now,
 		applikasjon = clientId,
-		ettersendingsid = null,
+		ettersendingsid = if (isSubsequentSubmission) innsendingsId.toString() else null,
 		innsendtdato = null,
 		visningssteg = null,
-		visningstype = VisningsType.fyllUt,
+		visningstype = if (isSubsequentSubmission) VisningsType.ettersending else VisningsType.fyllUt,
 		kanlasteoppannet = this.otherUploadAvailable,
 		forsteinnsendingsdato = null,
 		ettersendingsfrist = null,

@@ -973,6 +973,24 @@ class FyllutRestApiTest : ApplicationTest() {
 	}
 
 	@Test
+	fun `rejects authenticated submission marked as subsequent submission`() {
+		val soknad = api.createSoknad(SkjemaDtoTestBuilder().build())
+			.assertSuccess()
+			.body
+
+		api.submitDigitalApplication(soknad, submissionType = SubmissionType.subsequentSubmission)
+			.assertHttpStatus(HttpStatus.BAD_REQUEST)
+			.assertErrorCode(ErrorCode.ILLEGAL_ARGUMENT)
+			.errorBody.let {
+				assertEquals("submissionType subsequentSubmission is not supported for authenticated submissions", it.message)
+			}
+
+		verify(exactly = 0) {
+			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == soknad.innsendingsId }, any(), any(), any(), any(), any())
+		}
+	}
+
+	@Test
 	fun `skal avvise innsending dersom hverken avsender eller bruker er satt`() {
 		val soknad = api.createSoknad(SkjemaDtoTestBuilder().build())
 			.assertSuccess()

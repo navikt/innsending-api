@@ -6,6 +6,12 @@
 
 See `README.md` for GitHub Packages authentication and local setup details.
 
+# Language and naming
+
+- Use English in all new code, including names, API values, error messages, and test names.
+- Existing Norwegian names may remain in legacy code. Do not rename existing API fields, enum values, or database columns solely to translate them.
+- Use the terms in `docs/TERMINOLOGY.md` when translating Norwegian domain terms. Add a term when new code needs one that is missing.
+
 # Documentation
 
 - Add only essential project information to `README.md`, such as setup, operation, or changes that require users to act.

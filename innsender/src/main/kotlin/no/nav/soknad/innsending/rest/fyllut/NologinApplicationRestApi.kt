@@ -4,6 +4,7 @@ import no.nav.soknad.innsending.api.NologinApplicationApi
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.model.ApplicationSubmissionResponse
 import no.nav.soknad.innsending.model.FileDto
+import no.nav.soknad.innsending.model.SubmissionType
 import no.nav.soknad.innsending.model.SubmitApplicationRequest
 import no.nav.soknad.innsending.security.RequiresAzureNologin
 import no.nav.soknad.innsending.security.SubjectHandlerInterface
@@ -18,6 +19,7 @@ import no.nav.soknad.innsending.supervision.timer.Timed
 import no.nav.soknad.innsending.util.logging.CombinedLogger
 import no.nav.soknad.innsending.util.mapping.filmetadata.toDto
 import no.nav.soknad.innsending.util.validators.validerBrukerOgAvsender
+import no.nav.soknad.innsending.util.validators.validateUnauthenticatedSubsequentSubmissionAttachments
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -112,12 +114,13 @@ class NologinApplicationRestApi(
         submitApplicationRequest: SubmitApplicationRequest
 	): ResponseEntity<ApplicationSubmissionResponse> {
 		submitApplicationRequest.validerBrukerOgAvsender()
+		submitApplicationRequest.validateUnauthenticatedSubsequentSubmissionAttachments()
 		val clientId = subjectHandler.getClientId()
 		val brukerId = submitApplicationRequest.bruker
 			?: submitApplicationRequest.avsender?.id?.let { "$it (avsender)" }
 		  ?: submitApplicationRequest.avsender?.navn?.let { "$it (avsender)" }
 			?: "ukjent"
-		combinedLogger.log("$innsendingsId: Kall for å sende inn søknad av uinnlogget bruker (applikasjon $clientId)", brukerId)
+		combinedLogger.log("$innsendingsId: Kall for å sende inn ${submitApplicationRequest.submissionType?.value ?: SubmissionType.application.value} av uinnlogget bruker (applikasjon $clientId)", brukerId)
 
 		val result = nologinSoknadService.lagreOgForberedInnsendingAvUinnloggetSoknad(innsendingsId, submitApplicationRequest, clientId)
 

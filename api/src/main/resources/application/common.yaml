@@ -106,6 +106,18 @@ components:
         grantUserDigitalAccess:
           type: boolean
           description: Grants the user digital access to the submitted journal post
+        submissionType:
+          $ref: "#/components/schemas/SubmissionType"
+
+    SubmissionType:
+      type: string
+      enum: [ "application", "subsequentSubmission" ]
+      default: application
+      description: |
+        Type of submission. A submission without a value is treated as an application.
+        The value subsequentSubmission is only supported for unauthenticated submissions. It is archived as a subsequent
+        submission without a known original, and every attachment must be uploaded. At least one attachment must have an
+        attachment code other than K2 (identity document).
 
     ApplicationSubmissionResponse:
       type: object

@@ -297,7 +297,7 @@ class InnsendingService(
 		}
 		val (soknad, authMode) = soknadService.prepareSubmit(innsendingsId, affectedUser, avsender, grantUserDigitalAccess)
 		logger.info("$innsendingsId: preSubmitApplication, satt soknad.status=${soknad.status}")
-		if (soknad.erEttersending) {
+		if (soknad.erEttersending && authMode != AuthMode.UNAUTHENTICATED) {
 			throw IllegalActionException(
 				message = "Kan ikke sende inn ettersendingssøknad via denne funksjonen",
 				errorCode = ErrorCode.ILLEGAL_ARGUMENT
@@ -341,7 +341,7 @@ class InnsendingService(
 			)
 		}
 
-		val tilleggsstonad = tilleggstonadService.isTilleggsstonad(soknad)
+		val tilleggsstonad = !soknad.erEttersending && tilleggstonadService.isTilleggsstonad(soknad)
 		val mainDocumentAlt = if (tilleggsstonad) {
 			// Bytt ut hoveddokument variant med XML variant for tilleggstønadssøknad
 			logger.info("$innsendingsId: Skal konvertere hoveddokument-variant til XML")
@@ -467,7 +467,7 @@ class InnsendingService(
 			title = submittedSoknad.tittel,
 			mainDocumentFileId = if (nologin) null else mainDocument.fileIds?.firstOrNull(),
 			submittedAt = submittedSoknad.innsendtDato!!,
-			subsequentSubmissionDeadline = beregnInnsendingsfrist(submittedSoknad),
+			subsequentSubmissionDeadline = if (submittedSoknad.erEttersending) null else beregnInnsendingsfrist(submittedSoknad),
 			attachments = submittedSoknad.vedleggsListeUtenHoveddokument.map {
 				AttachmentDto(
 					attachmentCode = it.vedleggsnr!!,
