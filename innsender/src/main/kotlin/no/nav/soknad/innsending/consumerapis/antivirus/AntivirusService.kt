@@ -58,18 +58,17 @@ class AntivirusService(private val antivirusRestClient: RestClient, private val 
 				return AntivirusScanResult.ERROR
 			}
 
-			logger.info("Antivirus respons: $response")
-
-			val (filename, result, virus, error) = response.first()
+			val (_, result, virus, error) = response.first()
+			logger.info("Antivirus respons: {}", result)
 
 			return when (result) {
 				ClamAvResult.OK -> AntivirusScanResult.OK
 				ClamAvResult.ERROR -> {
-					logger.error("$filename kunne ikke skannes for virus: ${error.orEmpty().ifBlank { "ukjent årsak" }}")
+					logger.error("Dokument kunne ikke skannes for virus: {}", error.orEmpty().ifBlank { "ukjent årsak" })
 					AntivirusScanResult.ERROR
 				}
 				ClamAvResult.FOUND -> {
-					logger.warn("$filename har virus: ${virus.orEmpty().ifBlank { "ukjent virus" }}")
+					logger.warn("Dokument har virus: {}", virus.orEmpty().ifBlank { "ukjent virus" })
 					AntivirusScanResult.FOUND
 				}
 

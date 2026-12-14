@@ -53,6 +53,7 @@ class AntivirusServiceTest {
 
 		assertEquals(AntivirusScanResult.OK, result)
 		assertTrue(logCaptor.errorLogs.isEmpty())
+		assertTrue(logCaptor.logs.none { it.contains("testfile") })
 	}
 
 	@Test
@@ -63,6 +64,8 @@ class AntivirusServiceTest {
 
 		assertEquals(AntivirusScanResult.FOUND, result)
 		assertTrue(logCaptor.errorLogs.isEmpty())
+		assertTrue(logCaptor.warnLogs.single().contains("EICAR-TEST-STRING"))
+		assertTrue(logCaptor.logs.none { it.contains("testfile") })
 	}
 
 	@Test
@@ -75,6 +78,28 @@ class AntivirusServiceTest {
 		assertEquals(1, logCaptor.errorLogs.size)
 		assertTrue(logCaptor.errorLogs.single().contains("503"))
 		assertTrue(logCaptor.errorLogs.single().contains("Scan failure"))
+		assertTrue(logCaptor.logs.none { it.contains("testfile") })
+	}
+
+	@Test
+	fun `Skal returnere ERROR og ikke logge filnavn ved 200-respons med ERROR`() {
+		wireMock.stubFor(
+			put(urlEqualTo("/antivirus/api/v2/scan"))
+				.atPriority(1)
+				.willReturn(
+					aResponse()
+						.withStatus(200)
+						.withHeader("Content-Type", "application/json")
+						.withBody("""[{"filename":"sensitivt-filnavn.pdf","result":"ERROR","virus":"","error":"Scan failure"}]""")
+				)
+		)
+
+		val result = antivirusService.scan("testfil".toByteArray())
+
+		assertEquals(AntivirusScanResult.ERROR, result)
+		assertEquals(1, logCaptor.errorLogs.size)
+		assertTrue(logCaptor.errorLogs.single().contains("Scan failure"))
+		assertTrue(logCaptor.logs.none { it.contains("sensitivt-filnavn.pdf") })
 	}
 
 	@Test
