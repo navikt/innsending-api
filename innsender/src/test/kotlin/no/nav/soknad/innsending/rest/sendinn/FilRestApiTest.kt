@@ -388,6 +388,36 @@ class FilRestApiTest : ApplicationTest() {
 		)
 	}
 
+	@Test
+	fun `returnerer 503 nar synkron antivirussjekk feiler`() {
+		val soknadDto = opprettEnSoknad(defaultSkjemanr, "nb_NO", listOf("N6", "W2"))
+		val vedleggN6 = soknadDto.vedleggsListe.first { it.vedleggsnr == "N6" }
+		every { antivirus.scan(any()) } returns AntivirusScanResult.ERROR
+		clearAllMocks(answers = false)
+
+		api.uploadFile(
+			soknadDto.innsendingsId!!,
+			vedleggN6.id!!,
+			Hjelpemetoder.getBytesFromFile("/litenPdf.pdf"),
+			fileName = "litenPdf.pdf",
+		)
+			.assertHttpStatus(HttpStatus.SERVICE_UNAVAILABLE)
+			.assertErrorCode(ErrorCode.TEMPORARILY_UNAVAILABLE)
+
+		assertVedleggIkkeValgt(soknadDto.innsendingsId!!, vedleggN6.id!!)
+		verify(exactly = 0) {
+			filService.lagreFil(any<DokumentSoknadDto>(), any<FilDto>(), any<Boolean>())
+		}
+		assertEquals(
+			1.0,
+			innsenderMetrics.getAntivirusScanCounter(
+				FileStorageNamespace.DIGITAL.value,
+				AntivirusScanMode.SYNCHRONOUS.value,
+				AntivirusScanResult.ERROR.metricValue,
+			)
+		)
+	}
+
 	private fun assertVedleggIkkeValgt(innsendingsId: String, vedleggsId: Long) {
 		val vedlegg = api.getSoknadSendinn(innsendingsId).assertSuccess().body.vedleggsListe.first { it.id == vedleggsId }
 		assertEquals(OpplastingsStatusDto.IkkeValgt, vedlegg.opplastingsStatus)
