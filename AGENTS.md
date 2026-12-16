@@ -8,6 +8,8 @@ See `README.md` for GitHub Packages authentication and local setup details.
 
 # Architecture decision records
 
+ADRs in `docs/adr/` capture the decision, the background for the choice, the boundaries it sets, and alternatives we ruled out. Keep them at a high level without class names, code references, or field names, so implementation details can change without updating the ADR. Put concrete usage and implementation details in separate documentation files under `docs/`, and link from the ADR to that documentation rather than the other way around.
+
 Read the ADR before changing code in the area it covers.
 
 - `docs/adr/0001-monitorering-av-eksterne-integrasjoner.md`: read when adding or changing calls to external applications, or when changing their logging, metrics, retries, or error handling.
