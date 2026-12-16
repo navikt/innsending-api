@@ -16,6 +16,8 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.multipart.MultipartFile
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 @Service
@@ -25,7 +27,7 @@ class GotenbergConvertToPdf(
 ) : FileToPdfInterface {
 	companion object GotenbergConsts {
 		private const val LIBRE_OFFICE_ROUTE = "/forms/libreoffice/convert"
-		private const val PDF_MERGE_ROUTE = "/forms/pdf/merge"
+		private const val PDF_PIPE_ROUTE = "/forms/pdf/pipe"
 		private const val GOTENBERG_TRACE_HEADER = "gotenberg-trace"
 	}
 
@@ -38,12 +40,13 @@ class GotenbergConvertToPdf(
 		val properties = mapOf(
 			"paperSize" to "A4",
 			"nativePdfa" to "PDF/A-2b",
-			"nativePdfua" to "PDF/UA-1"
+			"nativePdfua" to "PDF/UA-1",
+			"stages" to """[{ "op": "set-metadata", "producer": "Gotenberg-convert"}]"""
 		)
 
 		val multipartBody = MultipartBodyBuilder().run {
 			part("files", ByteArrayMultipartFile(fileName, fileContent).resource)
-			properties.forEach{ part(it.key, it.value) }
+			properties.forEach { part(it.key, it.value) }
 			build()
 		}
 
@@ -51,20 +54,25 @@ class GotenbergConvertToPdf(
 	}
 
 	override fun mergePdfs(fileName: String, docs: List<ByteArray>): ByteArray {
+		val pdfDateFormatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+		val pdfCreationDate = "D:${LocalDateTime.now().format(pdfDateFormatter)}Z"
 		val properties = mapOf(
-			"dropSignatures" to "true",
+			"stages" to """[
+				{ "op": "merge", "dropSignatures": true},
+				{ "op": "set-metadata", "producer": "Gotenberg-merge", "creationDate" : "$pdfCreationDate"}
+			]""".trimMargin()
 		)
 
 		val multipartBody = MultipartBodyBuilder().run {
 			docs.forEachIndexed { index, doc ->
 				part("files", ByteArrayMultipartFile("${index}-merge-${UUID.randomUUID()}.pdf", doc).resource)
-				properties.forEach{ part(it.key, it.value) }
+				properties.forEach { part(it.key, it.value) }
 			}
 			build()
 		}
 
 		val start = System.currentTimeMillis()
-		val merged =  convertFileRequest(fileName, multipartBody, PDF_MERGE_ROUTE)
+		val merged = convertFileRequest(fileName, multipartBody, PDF_PIPE_ROUTE)
 		val tidsbruk = System.currentTimeMillis() - start
 		logger.debug("Tid brukt på å slå sammen filer=$tidsbruk")
 
@@ -78,7 +86,7 @@ class GotenbergConvertToPdf(
 	): ByteArray {
 
 		val uri = route
-		logger.info( "Calling Gotenberg route=$uri")
+		logger.info("Calling Gotenberg route=$uri")
 		val response = gotenbergClient
 			.post()
 			.uri(uri)
@@ -101,7 +109,11 @@ class GotenbergConvertToPdf(
 			}
 
 		if (response == null) {
-			throw IllegalActionException("Got empty response when requesting $uri", null, ErrorCode.TYPE_DETECTION_OR_CONVERSION_ERROR)
+			throw IllegalActionException(
+				"Got empty response when requesting $uri",
+				null,
+				ErrorCode.TYPE_DETECTION_OR_CONVERSION_ERROR
+			)
 		}
 		logger.info("Called Gotenberg route=$uri with response.size=${response.size}")
 		return response
@@ -121,28 +133,27 @@ class GotenbergConvertToPdf(
 
 		return "Got ${response.statusCode} when trying to convert file to PDF"
 	}
+}
 
-	private class ByteArrayMultipartFile(
-		private val filnavn: String,
-		private val bytes: ByteArray,
-	) : MultipartFile {
-		override fun getInputStream() = ByteArrayInputStream(bytes)
+class ByteArrayMultipartFile(
+	private val filnavn: String,
+	private val bytes: ByteArray,
+) : MultipartFile {
+	override fun getInputStream() = ByteArrayInputStream(bytes)
 
-		override fun getName() = "files"
+	override fun getName() = "files"
 
-		override fun getOriginalFilename() = filnavn
+	override fun getOriginalFilename() = filnavn
 
-		override fun getContentType() = FiltypeSjekker().detectContentType(bytes)
+	override fun getContentType() = FiltypeSjekker().detectContentType(bytes)
 
-		override fun isEmpty(): Boolean = bytes.isEmpty()
+	override fun isEmpty(): Boolean = bytes.isEmpty()
 
-		override fun getSize() = bytes.size.toLong()
+	override fun getSize() = bytes.size.toLong()
 
-		override fun getBytes() = bytes
+	override fun getBytes() = bytes
 
-		override fun transferTo(dest: File) {
-			FileUtils.writeByteArrayToFile(dest, bytes)
-		}
+	override fun transferTo(dest: File) {
+		FileUtils.writeByteArrayToFile(dest, bytes)
 	}
-
 }

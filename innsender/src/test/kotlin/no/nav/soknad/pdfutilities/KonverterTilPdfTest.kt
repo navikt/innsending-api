@@ -5,13 +5,13 @@ import no.nav.soknad.innsending.utils.builders.DokumentSoknadDtoTestBuilder
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import kotlin.test.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Disabled
 import java.io.File
+import kotlin.test.assertEquals
 
 class KonverterTilPdfTest {
 
@@ -43,6 +43,10 @@ class KonverterTilPdfTest {
 
 		val (pdf, antallSider) = konverterTilPdf.tilPdf(jpg, soknadDto.innsendingsId!!, ".jpg", "Annet", "nb-NO")
 		assertEquals(1, antallSider)
+
+		val metadata = GotenbergTestConverters.getPdfMetadata("test", pdf)
+		assertEquals("Gotenberg-convert", metadata.producer)
+		assertEquals("Annet", metadata.title)
 
 		val validation = VeraPDFValidator().validatePdf(pdf)
 
@@ -142,6 +146,9 @@ class KonverterTilPdfTest {
 		val ferdig = System.currentTimeMillis()
 		println("Tid til konvertering av txtFil = ${ferdig - start}")
 		assertEquals(13, antallSider)
+
+		val metadata = GotenbergTestConverters.getPdfMetadata("test", pdf)
+		assertEquals("Gotenberg-convert", metadata.producer)
 
 		val validation = VeraPDFValidator().validatePdf(pdf)
 

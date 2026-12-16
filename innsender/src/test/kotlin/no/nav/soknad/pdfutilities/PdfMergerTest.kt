@@ -1,6 +1,7 @@
 package no.nav.soknad.pdfutilities
 
 import no.nav.soknad.innsending.utils.Hjelpemetoder
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
@@ -28,6 +29,10 @@ class PdfMergerTest {
 
 		val antallSider = antallSider.finnAntallSider(mergedPdf)
 		assertEquals(antallFiler, antallSider)
+
+		val metadata = GotenbergTestConverters.getPdfMetadata("test", mergedPdf)
+		assertEquals("Gotenberg-merge", metadata.producer)
+		assertNotNull(metadata.creationDate)
 	}
 
 	@Test
