@@ -2,6 +2,7 @@ package no.nav.soknad.innsending.consumerapis.texas
 
 import no.nav.soknad.innsending.consumerapis.token.AccessTokenProvider
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
+import no.nav.soknad.innsending.exceptions.utils.causeChain
 import org.slf4j.LoggerFactory
 import org.springframework.http.MediaType
 import org.springframework.web.client.ResourceAccessException
@@ -49,10 +50,7 @@ class TexasTokenClient(
 				.addKeyValue("target", target)
 				.addKeyValue("http_status", (error as? RestClientResponseException)?.statusCode?.value() ?: httpStatus)
 				.addKeyValue("reason", message)
-				.addKeyValue("exception_types", generateSequence(error) { it.cause }
-					.take(MAX_EXCEPTION_TYPES)
-					.map { it.javaClass.name }
-					.toList())
+				.addKeyValue("exception_types", error?.causeChain(MAX_EXCEPTION_TYPES).orEmpty().map { it.javaClass.name })
 				.log("Tokenkall til Texas feilet")
 			return TokenServiceUnavailableException(message)
 		}

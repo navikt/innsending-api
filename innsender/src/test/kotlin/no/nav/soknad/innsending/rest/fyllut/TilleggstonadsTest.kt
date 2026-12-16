@@ -1,9 +1,14 @@
 package no.nav.soknad.innsending.rest.fyllut
 
+import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.get
+import com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching
+import com.github.tomakehurst.wiremock.http.Fault
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
 import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.soknad.innsending.ApplicationTest
+import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.model.AktivitetEndepunkt
 import no.nav.soknad.innsending.model.MaalgruppeType
 import no.nav.soknad.innsending.service.FilService
@@ -15,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.http.HttpStatus
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -149,6 +155,39 @@ class TilleggstonadsTest : ApplicationTest() {
 		assertEquals(200, response.statusCode.value())
 		assertEquals(MaalgruppeType.NEDSARBEVN, response.body?.sokerMaalgruppe?.maalgruppetype)
 		assertEquals("Person med nedsatt arbeidsevne pga. sykdom", response.body?.sokerMaalgruppe?.maalgruppenavn)
+	}
+
+	@Test
+	fun `Should return prefill-data without maalgruppe when Arena responds with 503`() {
+		// Given
+		wireMock.stubFor(
+			get(urlPathMatching("/arena-api/api/v1/maalgrupper.*")).atPriority(1)
+				.willReturn(aResponse().withStatus(503).withBody("Tekniske problemer"))
+		)
+
+		// When
+		val response = api.getPrefillData("sokerMaalgruppe")
+
+		// Then
+		assertEquals(200, response.statusCode.value())
+		assertNull(response.body?.sokerMaalgruppe)
+	}
+
+	@Test
+	fun `Should return 503 from aktiviteter when the connection to Arena is reset while fetching aktiviteter`() {
+		// Given
+		wireMock.stubFor(
+			get(urlPathMatching("/arena-api/api/v1/tilleggsstoenad/aktiviteter.*")).atPriority(1)
+				.willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
+		)
+
+		// When
+		val response = api.getAktiviteterResponse(AktivitetEndepunkt.aktivitet)
+
+		// Then
+		response
+			.assertHttpStatus(HttpStatus.SERVICE_UNAVAILABLE)
+			.assertErrorCode(ErrorCode.TEMPORARILY_UNAVAILABLE)
 	}
 
 }

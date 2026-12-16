@@ -8,6 +8,7 @@ See `README.md` for GitHub Packages authentication and local setup details.
 
 # Documentation
 
+- Read `docs/logging.md` before adding or changing calls to external applications, or when changing their logging, metrics, retries, or error handling.
 - Add only essential project information to `README.md`, such as setup, operation, or changes that require users to act.
 - Do not add trivial documentation of individual application features or implementation details merely because code changed.
 - When changing Flyway migrations, persistence models, repositories, persisted enum values, converters, views, triggers, or functions, use `.github/skills/refresh-database-schema-docs/SKILL.md`. Assess and update `docs/database-schema.md` in the same change, including its diagram, table reference, and migration list. If the documentation is unaffected, explain why in the pull request.
