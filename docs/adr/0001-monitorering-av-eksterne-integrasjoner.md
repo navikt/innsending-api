@@ -19,11 +19,12 @@ Kall mot eksterne applikasjoner går gjennom `ExternalCalls.call` eller `Externa
 | `external_operation` | For eksempel `hent-maalgrupper`. Mangler på linjer om nye forsøk |
 | `failure_type` | `connection`, `timeout`, `http_4xx`, `http_5xx`, `graphql_error` eller `unknown` |
 | `http_status` | Statuskoden, når appen svarte |
+| `attempts` | Totalt antall forsøk, når kallet feiler etter nye forsøk |
 
 Nivåene følger utfallet:
 
-- Et forsøk som skal prøves på nytt, logges som WARN med `attempt` og `max_attempts`. Klienten kaller `ExternalCalls.retrying`.
-- Et kall vi gir opp, logges som ERROR.
+- Et forsøk som skal prøves på nytt, logges som WARN. Klienten kaller `ExternalCalls.retrying`.
+- Et kall vi gir opp, logges som ERROR. Når klienten har gjort nye forsøk, pakker den feilen i `ExternalRetriesExhaustedException`, slik at totalt antall forsøk logges i `attempts`.
 - Statusene 400, 404, 409 og 422 betyr at appen svarte, men ikke hadde data. De logges som WARN med utfallet `client_error`. Det samme gjelder GraphQL-feil der alle kodene er `not_found` eller `bad_request`.
 - Et GraphQL-svar med `errors` eller uten `data` er et feilet kall.
 - Feilsvaret fra appen logges ikke, fordi det kan inneholde personopplysninger. Ved ukjente feil og decoding-feil logger vi bare unntakstypene. Ved GraphQL-feil logger vi bare feilkodene.

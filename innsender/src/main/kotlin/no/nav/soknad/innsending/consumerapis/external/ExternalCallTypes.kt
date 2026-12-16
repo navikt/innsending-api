@@ -55,3 +55,8 @@ class ExternalGraphQLErrorException(
 		val validCode = Regex("^[a-z_]{1,40}$")
 	}
 }
+
+class ExternalRetriesExhaustedException(
+	val retries: Long,
+	override val cause: Throwable,
+) : RuntimeException(cause)

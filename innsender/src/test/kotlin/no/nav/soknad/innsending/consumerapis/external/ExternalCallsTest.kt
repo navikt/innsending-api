@@ -212,15 +212,48 @@ class ExternalCallsTest {
 	}
 
 	@Test
+	fun `a failure after retries logs the total number of attempts and classifies the underlying failure`() {
+		val underlying = ResourceAccessException("I/O error on POST request", SocketException("Connection reset"))
+
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.call(ExternalOperation.PDL_HENT_IDENTER) {
+				throw ExternalRetriesExhaustedException(retries = 3, cause = underlying)
+			}
+		}
+
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.CONNECTION, exception.failureType)
+		assertSame(underlying, exception.cause)
+		val event = appender.list.single()
+		assertEquals(Level.ERROR, event.level)
+		assertTrue(event.formattedMessage.contains("etter 4 forsøk"))
+		assertEquals(
+			mapOf(
+				"error_category" to "external_integration",
+				"external_app" to "pdl-api",
+				"external_operation" to "hent-identer",
+				"failure_type" to "connection",
+				"attempts" to 4L,
+			),
+			event.fields()
+		)
+	}
+
+	@Test
 	fun `a retry is logged as warning and counted`() {
-		externalCalls.retrying(ExternalApp.PDL, 1, 4, SocketException("Connection reset by peer"))
+		externalCalls.retrying(ExternalApp.PDL, SocketException("Connection reset by peer"))
 
 		assertEquals(1.0, registry.externalRetryCount(ExternalApp.PDL, ExternalFailureType.CONNECTION))
 		val event = appender.list.single()
 		assertEquals(Level.WARN, event.level)
-		assertEquals(1L, event.fields()["attempt"])
-		assertEquals(4L, event.fields()["max_attempts"])
-		assertEquals("external_integration", event.fields()["error_category"])
+		assertEquals(
+			mapOf(
+				"error_category" to "external_integration",
+				"external_app" to "pdl-api",
+				"failure_type" to "connection",
+			),
+			event.fields()
+		)
 	}
 
 	private fun ILoggingEvent.fields(): Map<String, Any?> = keyValuePairs.orEmpty().associate { it.key to it.value }

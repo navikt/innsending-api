@@ -8,7 +8,6 @@ import org.slf4j.spi.LoggingEventBuilder
 import org.springframework.stereotype.Component
 import kotlin.coroutines.cancellation.CancellationException
 
-// Se docs/adr/0001-monitorering-av-eksterne-integrasjoner.md
 @Component
 class ExternalCalls(private val metrics: ExternalCallMetrics) {
 
@@ -36,36 +35,33 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		return result
 	}
 
-	// attempt er forsøket som feilet. maxAttempts inkluderer det første forsøket
-	fun retrying(app: ExternalApp, attempt: Long, maxAttempts: Long, failure: Throwable) {
+	fun retrying(app: ExternalApp, failure: Throwable) {
 		val classification = classify(failure)
 		metrics.incRetry(app, classification.failureType)
 		logger.atWarn()
 			.withIntegrationFields(app, null, classification)
-			.addKeyValue("attempt", attempt)
-			.addKeyValue("max_attempts", maxAttempts)
-			.log(
-				"Kall til ${app.tag} feilet, prøver på nytt (forsøk $attempt av $maxAttempts): " +
-					describe(failure, classification)
-			)
+			.log("Kall til ${app.tag} feilet, prøver på nytt: ${describe(failure, classification)}")
 	}
 
 	private fun failed(operation: ExternalOperation, start: Long, exception: Exception): Exception {
-		// Tokenfeil gjelder Texas og ikke appen vi kaller. Tokenklientene logger dem
-		if (exception is ExternalIntegrationException || exception is CancellationException ||
-			exception is TokenServiceUnavailableException || exception is MissingUserTokenException
-		) return exception
+		val retriesExhausted = exception.causeChain().filterIsInstance<ExternalRetriesExhaustedException>().firstOrNull()
+		val failure = retriesExhausted?.cause ?: exception
+		if (failure is ExternalIntegrationException || failure is CancellationException ||
+			failure is TokenServiceUnavailableException || failure is MissingUserTokenException
+		) return failure
 
-		val classification = classify(exception)
+		val classification = classify(failure)
 		metrics.observeCall(operation, classification.outcome, classification.failureType, secondsSince(start))
 
+		val attempts = retriesExhausted?.let { it.retries + 1 }?.takeIf { it > 1 }
+		val attemptsText = attempts?.let { " etter $it forsøk" }.orEmpty()
 		val event = if (classification.outcome == ExternalCallOutcome.FAILURE) logger.atError() else logger.atWarn()
 		event
 			.withIntegrationFields(operation.app, operation, classification)
-			.log("Kall til ${operation.app.tag} feilet: ${operation.tag}. ${describe(exception, classification)}")
+			.apply { attempts?.let { addKeyValue("attempts", it) } }
+			.log("Kall til ${operation.app.tag} feilet$attemptsText: ${operation.tag}. ${describe(failure, classification)}")
 
-		// Feilsvar fra HTTP-klientene inneholder svaret fra appen vi kaller, som kan ha personopplysninger
-		val cause = if (classification.httpStatus == null) exception else null
+		val cause = if (classification.httpStatus == null) failure else null
 		return ExternalIntegrationException(
 			operation, classification.outcome, classification.failureType, classification.httpStatus, cause
 		)
@@ -82,7 +78,6 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		.addKeyValue("failure_type", classification.failureType.tag)
 		.apply { classification.httpStatus?.let { addKeyValue("http_status", it) } }
 
-	// Meldinger fra ukjente feil, for eksempel Jackson-feil, kan inneholde verdier fra svaret. Da logger vi bare typene
 	private fun describe(exception: Throwable, classification: ExternalFailureClassification): String = when {
 		classification.httpStatus != null -> "Status ${classification.httpStatus}"
 		exception is ExternalGraphQLErrorException -> exception.message.orEmpty()

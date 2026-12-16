@@ -1,5 +1,6 @@
 package no.nav.soknad.innsending.config
 
+import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
@@ -98,8 +99,15 @@ class PdlClientConfigTest {
 				.willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
 		)
 		val pdlApi = PdlAPI(createClientConfig().graphQLClient(), externalCalls)
+		val logger = LoggerFactory.getLogger(ExternalCalls::class.java) as Logger
+		val appender = ListAppender<ILoggingEvent>().apply { start() }
+		logger.addAppender(appender)
 
-		val idents = pdlApi.hentPersonIdents("12345678901")
+		val idents = try {
+			pdlApi.hentPersonIdents("12345678901")
+		} finally {
+			logger.detachAppender(appender)
+		}
 
 		assertEquals(listOf("12345678901"), idents.map { it.ident })
 		wireMockServer.verify(4, postRequestedFor(urlEqualTo("/graphql")))
@@ -108,6 +116,9 @@ class PdlClientConfigTest {
 			1,
 			prometheusRegistry.externalCallCount(ExternalOperation.PDL_HENT_IDENTER, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION)
 		)
+		assertEquals(3, appender.list.count { it.level == Level.WARN })
+		val errorEvent = appender.list.single { it.level == Level.ERROR }
+		assertEquals(4L, errorEvent.keyValuePairs.orEmpty().associate { it.key to it.value }["attempts"])
 	}
 
 	@Test

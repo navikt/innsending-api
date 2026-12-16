@@ -21,7 +21,6 @@ class ExternalCallMetrics(registry: PrometheusRegistry) {
 		.labelNames(LABEL_APP, LABEL_FAILURE_TYPE)
 		.register(registry)
 
-	// Seriene starter på 0, så increase() også teller den første feilen etter oppstart
 	init {
 		ExternalOperation.entries.forEach { operation ->
 			possibleOutcomes.forEach { (outcome, failureType) ->
@@ -45,8 +44,6 @@ class ExternalCallMetrics(registry: PrometheusRegistry) {
 
 	companion object {
 		const val CALLS = "innsendingapi_external_call_seconds"
-
-		// client_java legger til _total når counteren eksponeres
 		const val RETRIES = "innsendingapi_external_call_retries"
 
 		const val LABEL_APP = "external_app"
