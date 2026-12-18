@@ -8,7 +8,6 @@ import no.nav.soknad.arkivering.soknadsmottaker.model.AddNotification
 import no.nav.soknad.arkivering.soknadsmottaker.model.Varsel
 import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.model.EnvQualifier
-import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
 import no.nav.soknad.innsending.utils.ApiWebClient
 import no.nav.soknad.innsending.utils.ApplicationTestRepository
@@ -25,11 +24,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.awaitility.Awaitility.await
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.http.HttpStatus
-import java.time.Duration
 
 class EttersendingRestApiTest : ApplicationTest() {
 
@@ -113,10 +110,7 @@ class EttersendingRestApiTest : ApplicationTest() {
 		fixtureIds.add(originalId)
 		api.utfyltSoknad(originalId, skjemaDto)
 		api.sendInnSoknad(originalId).assertSuccess()
-		// The submitted original has no readable person GET. Await its commit before assigning a historical owner.
-		await().atMost(Duration.ofSeconds(5)).untilAsserted {
-			assertEquals(SoknadsStatus.Innsendt, storedApplications.findBySubmissionId(originalId).status)
-		}
+		awaitSubmission(originalId)
 		// REST cannot assign an owner distinct from the user or a pre-release SQL NULL owner.
 		storedApplications.setOwner(originalId, if (ownerPresent) ApplicationOwner.person(otherPerson) else null)
 

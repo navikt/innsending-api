@@ -12,7 +12,6 @@ import no.nav.soknad.innsending.model.SkjemaDto
 import no.nav.soknad.innsending.repository.FilRepository
 import no.nav.soknad.innsending.repository.SoknadRepository
 import no.nav.soknad.innsending.repository.VedleggRepository
-import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.repository.domain.models.ApplicationOwner
 import no.nav.soknad.innsending.service.RepositoryUtils
 import no.nav.soknad.innsending.utils.ApiWebClient
@@ -22,7 +21,6 @@ import no.nav.soknad.innsending.utils.builders.SkjemaDtoTestBuilder
 import no.nav.soknad.innsending.utils.builders.ettersending.EksternOpprettEttersendingTestBuilder
 import no.nav.soknad.innsending.utils.builders.ettersending.InnsendtVedleggDtoTestBuilder
 import no.nav.soknad.innsending.utils.builders.ettersending.OpprettEttersendingTestBuilder
-import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -30,7 +28,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.http.HttpStatus
-import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
@@ -448,22 +445,6 @@ class SafEttersendingRestApiTest : ApplicationTest() {
 		requireNotNull(innsendingsId)
 		verify(timeout = 5000, exactly = 1) {
 			notificationPublisher.opprettBrukernotifikasjon(match { it.soknadRef.innsendingId == innsendingsId })
-		}
-	}
-
-	private fun awaitSubmission(innsendingsId: String?) {
-		requireNotNull(innsendingsId)
-		verify(timeout = 5000, exactly = 1) {
-			soknadsmottaker.sendInnSoknad(
-				match { it.innsendingsId == innsendingsId }, any(), any(), any(), any()
-			)
-		}
-		verify(timeout = 5000, exactly = 1) {
-			notificationPublisher.avsluttBrukernotifikasjon(match { it.innsendingId == innsendingsId })
-		}
-		// Both REST GET endpoints reject submitted applications; wait for the asynchronous commit via the database.
-		await().atMost(Duration.ofSeconds(10)).untilAsserted {
-			assertEquals(SoknadsStatus.Innsendt, repo.hentSoknadDb(innsendingsId).status)
 		}
 	}
 
