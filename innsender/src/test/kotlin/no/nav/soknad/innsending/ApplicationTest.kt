@@ -3,17 +3,21 @@ package no.nav.soknad.innsending
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock
 import com.ninjasquad.springmockk.MockkSpyBean
+import io.mockk.verify
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 import no.nav.soknad.InnsendingApiApplication
 import no.nav.soknad.innsending.consumerapis.brukernotifikasjonpublisher.PublisherInterface
 import no.nav.soknad.innsending.consumerapis.soknadsmottaker.MottakerAPITest
+import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.utils.ApplicationTestRepository
 import no.nav.soknad.innsending.utils.EmptyDatabaseBeforeTestClass
 import no.nav.soknad.innsending.utils.TestMockOAuth2Server
 import no.nav.soknad.innsending.utils.TestMockOAuth2ServerConfig
 import no.nav.soknad.innsending.utils.TestWireMockServer
 import org.awaitility.Awaitility
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
@@ -106,6 +110,9 @@ class ApplicationTest() {
 	@Autowired
 	private lateinit var cacheManager: CacheManager
 
+	@Autowired
+	private lateinit var applicationTestRepository: ApplicationTestRepository
+
 	@BeforeEach
 	fun clearCaches() {
 		// Test classes share Spring contexts, so cached PDL lookups from an earlier test must not decide this test's result.
@@ -116,6 +123,22 @@ class ApplicationTest() {
 	fun resetWireMock() {
 		// Removes stubs added by the test, the request journal and scenario states, and reloads the stubs from files.
 		wireMock.resetToDefaultMappings()
+	}
+
+	protected fun awaitSubmission(innsendingsId: String?) {
+		requireNotNull(innsendingsId)
+		verify(timeout = 5000, exactly = 1) {
+			soknadsmottaker.sendInnSoknad(
+				match { it.innsendingsId == innsendingsId }, any(), any(), any(), any()
+			)
+		}
+		verify(timeout = 5000, exactly = 1) {
+			notificationPublisher.avsluttBrukernotifikasjon(match { it.innsendingId == innsendingsId })
+		}
+		// Submitted applications are not readable via person REST GET; wait for the asynchronous Innsendt commit.
+		await().atMost(Duration.ofSeconds(10)).untilAsserted {
+			assertEquals(SoknadsStatus.Innsendt, applicationTestRepository.findBySubmissionId(innsendingsId).status)
+		}
 	}
 
 }

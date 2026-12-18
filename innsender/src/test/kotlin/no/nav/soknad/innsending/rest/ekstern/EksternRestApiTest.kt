@@ -6,29 +6,22 @@ import no.nav.security.mock.oauth2.MockOAuth2Server
 import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.model.BrukernotifikasjonsType
 import no.nav.soknad.innsending.model.EnvQualifier
-import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.utils.ApiWebClient
-import no.nav.soknad.innsending.utils.ApplicationTestRepository
 import no.nav.soknad.innsending.utils.builders.SkjemaDtoTestBuilder
 import no.nav.soknad.innsending.utils.builders.ettersending.EksternOpprettEttersendingTestBuilder
 import no.nav.soknad.innsending.utils.awaitNotification
 import no.nav.soknad.innsending.utils.builders.ettersending.InnsendtVedleggDtoTestBuilder
-import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.web.server.LocalServerPort
-import java.time.Duration
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 class EksternRestApiTest : ApplicationTest() {
 	@Autowired
 	lateinit var mockOAuth2Server: MockOAuth2Server
-
-	@Autowired
-	lateinit var storedApplications: ApplicationTestRepository
 
 	@LocalServerPort
 	var serverPort: Int = 0
@@ -228,21 +221,6 @@ class EksternRestApiTest : ApplicationTest() {
 		assertEquals(404, response.statusCode.value())
 		val body = response.body
 		assertEquals("resourceNotFound", body?.errorCode)
-	}
-
-	private fun awaitSubmission(innsendingsId: String) {
-		verify(timeout = 5000, exactly = 1) {
-			soknadsmottaker.sendInnSoknad(
-				match { it.innsendingsId == innsendingsId }, any(), any(), any(), any()
-			)
-		}
-		verify(timeout = 5000, exactly = 1) {
-			notificationPublisher.avsluttBrukernotifikasjon(match { it.innsendingId == innsendingsId })
-		}
-		// Submitted applications are not readable via person REST GET; wait for the asynchronous Innsendt commit.
-		await().atMost(Duration.ofSeconds(5)).untilAsserted {
-			assertEquals(SoknadsStatus.Innsendt, storedApplications.findBySubmissionId(innsendingsId).status)
-		}
 	}
 
 }
