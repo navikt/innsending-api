@@ -3,26 +3,32 @@ package no.nav.soknad.innsending.rest.ekstern
 import io.mockk.clearAllMocks
 import io.mockk.verify
 import no.nav.security.mock.oauth2.MockOAuth2Server
-import no.nav.soknad.arkivering.soknadsmottaker.model.AddNotification
 import no.nav.soknad.innsending.ApplicationTest
 import no.nav.soknad.innsending.model.BrukernotifikasjonsType
 import no.nav.soknad.innsending.model.EnvQualifier
+import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.utils.ApiWebClient
+import no.nav.soknad.innsending.utils.ApplicationTestRepository
 import no.nav.soknad.innsending.utils.builders.SkjemaDtoTestBuilder
 import no.nav.soknad.innsending.utils.builders.ettersending.EksternOpprettEttersendingTestBuilder
 import no.nav.soknad.innsending.utils.awaitNotification
 import no.nav.soknad.innsending.utils.builders.ettersending.InnsendtVedleggDtoTestBuilder
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.web.server.LocalServerPort
+import java.time.Duration
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 class EksternRestApiTest : ApplicationTest() {
 	@Autowired
 	lateinit var mockOAuth2Server: MockOAuth2Server
+
+	@Autowired
+	lateinit var storedApplications: ApplicationTestRepository
 
 	@LocalServerPort
 	var serverPort: Int = 0
@@ -59,7 +65,7 @@ class EksternRestApiTest : ApplicationTest() {
 		assertEquals(defaultTema, ettersending.tema)
 		assertEquals(1, ettersending.vedleggsListe.size)
 		assertEquals(defaultVedleggsnr, ettersending.vedleggsListe[0].vedleggsnr)
-
+		notificationPublisher.awaitNotification(ettersending.innsendingsId!!)
 	}
 
 	@Test
@@ -97,15 +103,9 @@ class EksternRestApiTest : ApplicationTest() {
 			.assertSuccess()
 			.body
 
-		verify(timeout = 5000) {
-			notificationPublisher.opprettBrukernotifikasjon(match { it.soknadRef.innsendingId == ettersending.innsendingsId })
-		}
-		val noticationSlots = mutableListOf<AddNotification>()
-		verify(atLeast = 1) { notificationPublisher.opprettBrukernotifikasjon(capture(noticationSlots)) }
-
 		// Then
 		// The notification is an utkast if erSystemGenerert is false
-		val notication = noticationSlots.single { it.soknadRef.innsendingId == ettersending.innsendingsId }
+		val notication = notificationPublisher.awaitNotification(ettersending.innsendingsId!!)
 		assertEquals(false, notication.soknadRef.erSystemGenerert)
 		assertEquals(true, notication.soknadRef.erEttersendelse)
 		assertEquals(ettersending.innsendingsId, notication.soknadRef.innsendingId)
@@ -124,9 +124,11 @@ class EksternRestApiTest : ApplicationTest() {
 
 		val opprettetSoknadResponse = api.createSoknad(skjemaDto).assertSuccess()
 		val innsendingsId = opprettetSoknadResponse.body.innsendingsId!!
+		notificationPublisher.awaitNotification(innsendingsId)
 
 		api.utfyltSoknad(innsendingsId, skjemaDto)
-		api.sendInnSoknad(innsendingsId)
+		api.sendInnSoknad(innsendingsId).assertSuccess()
+		awaitSubmission(innsendingsId)
 
 		val ettersending = EksternOpprettEttersendingTestBuilder()
 			.skjemanr(skjemaDto.skjemanr)
@@ -136,7 +138,7 @@ class EksternRestApiTest : ApplicationTest() {
 			.build()
 
 		// When
-		val response = api.createEksternEttersending(ettersending)
+		val response = api.createEksternEttersending(ettersending).assertSuccess()
 
 		// Then
 		assertNotNull(response.body)
@@ -145,6 +147,7 @@ class EksternRestApiTest : ApplicationTest() {
 		assertEquals(1, body.vedleggsListe.size)
 		assertEquals(innsendingsId, body.ettersendingsId, "Should have ettersendingId from existing søknad innsendingsId")
 		assertEquals(defaultVedleggsnr, body.vedleggsListe[0].vedleggsnr)
+		notificationPublisher.awaitNotification(body.innsendingsId!!)
 	}
 
 	@Test
@@ -154,9 +157,11 @@ class EksternRestApiTest : ApplicationTest() {
 
 		val opprettetSoknadResponse = api.createSoknad(skjemaDto).assertSuccess()
 		val innsendingsId = opprettetSoknadResponse.body.innsendingsId!!
+		notificationPublisher.awaitNotification(innsendingsId)
 
 		api.utfyltSoknad(innsendingsId, skjemaDto)
-		api.sendInnSoknad(innsendingsId)
+		api.sendInnSoknad(innsendingsId).assertSuccess()
+		awaitSubmission(innsendingsId)
 
 		val ettersending = EksternOpprettEttersendingTestBuilder()
 			.skjemanr(skjemaDto.skjemanr)
@@ -165,7 +170,7 @@ class EksternRestApiTest : ApplicationTest() {
 			.build()
 
 		// When
-		val response = api.createEksternEttersending(ettersending)
+		val response = api.createEksternEttersending(ettersending).assertSuccess()
 
 		// Then
 		assertNotNull(response.body)
@@ -178,6 +183,7 @@ class EksternRestApiTest : ApplicationTest() {
 			"Should not have ettersendingId from existing søknad innsendingsId"
 		)
 		assertEquals(defaultVedleggsnr, body.vedleggsListe[0].vedleggsnr)
+		notificationPublisher.awaitNotification(body.innsendingsId!!)
 	}
 
 	@Test
@@ -191,11 +197,12 @@ class EksternRestApiTest : ApplicationTest() {
 			.vedleggsListe(listOf(InnsendtVedleggDtoTestBuilder().vedleggsnr(defaultVedleggsnr).build()))
 			.build()
 
-		val createdEttersendingResponse = api.createEksternEttersending(ettersending)
-		val innsendingsId = createdEttersendingResponse.body.ettersendingsId
+		val createdEttersendingResponse = api.createEksternEttersending(ettersending).assertSuccess()
+		val innsendingsId = createdEttersendingResponse.body.ettersendingsId!!
+		notificationPublisher.awaitNotification(innsendingsId)
 
 		// When
-		val response = api.deleteEksternEttersending(innsendingsId!!)
+		val response = api.deleteEksternEttersending(innsendingsId)
 
 		// Then
 		assertNotNull(response.body)
@@ -203,6 +210,9 @@ class EksternRestApiTest : ApplicationTest() {
 		val body = response.body
 		assertEquals("Slettet ettersending med id $innsendingsId", body?.info)
 		assertEquals("OK", body?.status)
+		verify(timeout = 5000, exactly = 1) {
+			notificationPublisher.avsluttBrukernotifikasjon(match { it.innsendingId == innsendingsId })
+		}
 	}
 
 	@Test
@@ -218,6 +228,21 @@ class EksternRestApiTest : ApplicationTest() {
 		assertEquals(404, response.statusCode.value())
 		val body = response.body
 		assertEquals("resourceNotFound", body?.errorCode)
+	}
+
+	private fun awaitSubmission(innsendingsId: String) {
+		verify(timeout = 5000, exactly = 1) {
+			soknadsmottaker.sendInnSoknad(
+				match { it.innsendingsId == innsendingsId }, any(), any(), any(), any()
+			)
+		}
+		verify(timeout = 5000, exactly = 1) {
+			notificationPublisher.avsluttBrukernotifikasjon(match { it.innsendingId == innsendingsId })
+		}
+		// Submitted applications are not readable via person REST GET; wait for the asynchronous Innsendt commit.
+		await().atMost(Duration.ofSeconds(5)).untilAsserted {
+			assertEquals(SoknadsStatus.Innsendt, storedApplications.findBySubmissionId(innsendingsId).status)
+		}
 	}
 
 }
