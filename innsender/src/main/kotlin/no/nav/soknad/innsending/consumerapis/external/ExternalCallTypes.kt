@@ -3,6 +3,7 @@ package no.nav.soknad.innsending.consumerapis.external
 enum class ExternalApp(val tag: String) {
 	PDL("pdl-api"),
 	ARENA("arena-api"),
+	KODEVERK("kodeverk-api"),
 }
 
 enum class ExternalOperation(val app: ExternalApp, val tag: String) {
@@ -12,6 +13,7 @@ enum class ExternalOperation(val app: ExternalApp, val tag: String) {
 	ARENA_HENT_MAALGRUPPER(ExternalApp.ARENA, "hent-maalgrupper"),
 	ARENA_HENT_AKTIVITETER(ExternalApp.ARENA, "hent-aktiviteter"),
 	ARENA_HENT_AKTIVITETER_DAGLIGREISE(ExternalApp.ARENA, "hent-aktiviteter-dagligreise"),
+	KODEVERK_HENT_BETYDNINGER(ExternalApp.KODEVERK, "hent-betydninger"),
 }
 
 enum class ExternalCallOutcome(val tag: String) {

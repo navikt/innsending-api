@@ -77,7 +77,10 @@ class RestClientOAuthConfig(
 	fun kodeverkApiClientWithoutAuth(
 		restConfig: RestConfig
 	): RestClient {
-		return RestClient.builder().baseUrl(restConfig.kodeverkUrl).build()
+		return RestClient.builder()
+			.baseUrl(restConfig.kodeverkUrl)
+			.requestFactory(timeouts())
+			.build()
 	}
 
 	@Bean
