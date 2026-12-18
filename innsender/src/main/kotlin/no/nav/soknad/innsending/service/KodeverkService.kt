@@ -2,8 +2,11 @@ package no.nav.soknad.innsending.service
 
 import com.github.benmanes.caffeine.cache.Caffeine
 import com.github.benmanes.caffeine.cache.LoadingCache
+import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
+import no.nav.soknad.innsending.consumerapis.external.ExternalRetriesExhaustedException
 import no.nav.soknad.innsending.consumerapis.kodeverk.KodeverkType
-import no.nav.soknad.innsending.exceptions.BackendErrorException
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.innsending.kodeverk.api.KodeverkApi
@@ -11,47 +14,65 @@ import no.nav.soknad.innsending.kodeverk.model.GetKodeverkKoderBetydningerRespon
 import no.nav.soknad.innsending.model.OpprettEttersending
 import no.nav.soknad.innsending.util.finnBackupLanguage
 import no.nav.soknad.innsending.util.finnSpraakFraInput
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
+import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientResponseException
 import java.time.Duration
 
 @Service
 class KodeverkService(
-	@Qualifier("kodeverkApiClient") kodeverkApiClient: RestClient
+	@Qualifier("kodeverkApiClient") kodeverkApiClient: RestClient,
+	private val externalCalls: ExternalCalls,
 ) {
 
-	val logger: Logger = LoggerFactory.getLogger(javaClass)
 	private val kodeverkApi = KodeverkApi(kodeverkApiClient)
 
 	val cache: LoadingCache<String, GetKodeverkKoderBetydningerResponse> = Caffeine
 		.newBuilder()
 		.refreshAfterWrite(Duration.ofHours(1))
-		.build {
-			kodeverkApi.betydning(
-				kodeverksnavn = it,
-				spraak = setOf("nb", "nn", "en"),
-				ekskluderUgyldige = true,
-				oppslagsdato = null,
-				navConsumerId = null,
-				navCallId = null
-			)
+		.build { kodeverksnavn ->
+			externalCalls.call(ExternalOperation.KODEVERK_HENT_BETYDNINGER) {
+				fetchWithRetry {
+					kodeverkApi.betydning(
+						kodeverksnavn = kodeverksnavn,
+						spraak = setOf("nb", "nn", "en"),
+						ekskluderUgyldige = true,
+						oppslagsdato = null,
+						navConsumerId = null,
+						navCallId = null
+					)
+				}
+			}
 		}
 
-	private fun getKodeverk(kodeverkType: KodeverkType): GetKodeverkKoderBetydningerResponse? {
-		val response = try {
-			cache.get(kodeverkType.value)
-		} catch (e: Exception) {
-			throw BackendErrorException(
-				message = "Kunne ikke hente kodeverk: ${kodeverkType.value}",
-				errorCode = ErrorCode.KODEVERK_ERROR,
-				cause = e
-			)
+	private fun <T> fetchWithRetry(block: () -> T): T {
+		return try {
+			block()
+		} catch (firstFailure: Exception) {
+			if (!isTransient(firstFailure)) throw firstFailure
+			externalCalls.retrying(ExternalApp.KODEVERK, firstFailure)
+			try {
+				Thread.sleep(RETRY_WAIT.toMillis())
+			} catch (_: InterruptedException) {
+				Thread.currentThread().interrupt()
+				throw firstFailure
+			}
+			try {
+				block()
+			} catch (secondFailure: Exception) {
+				throw ExternalRetriesExhaustedException(retries = 1, cause = secondFailure)
+			}
 		}
-		return response
 	}
+
+	private fun isTransient(exception: Throwable): Boolean =
+		exception is ResourceAccessException ||
+			(exception is RestClientResponseException && exception.statusCode.value() in TRANSIENT_STATUSES)
+
+	private fun getKodeverk(kodeverkType: KodeverkType): GetKodeverkKoderBetydningerResponse? =
+		cache.get(kodeverkType.value)
 
 	fun getFormTitle(skjemanr: String, spraak: String): String? =
 		getTitle(KodeverkType.KODEVERK_NAVSKJEMA, skjemanr, spraak)
@@ -138,5 +159,10 @@ class KodeverkService(
 		return kodeverk
 			.betydninger[postnr]
 			.let { it?.first()?.beskrivelser?.get("nb")?.term }
+	}
+
+	private companion object {
+		val RETRY_WAIT: Duration = Duration.ofMillis(200)
+		val TRANSIENT_STATUSES = setOf(502, 503, 504)
 	}
 }
