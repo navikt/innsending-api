@@ -5,12 +5,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import no.nav.soknad.innsending.consumerapis.arena.ArenaConsumerInterface
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.consumerapis.kontoregister.KontoregisterInterface
 import no.nav.soknad.innsending.consumerapis.pdl.PdlInterface
 import no.nav.soknad.innsending.consumerapis.pdl.transformers.AddressTransformer.transformAddresses
 import no.nav.soknad.innsending.consumerapis.pdl.transformers.NameTransformer.transformName
 import no.nav.soknad.innsending.consumerapis.pdl.transformers.PhoneNumberTransformer.transformPhoneNumbers
-import no.nav.soknad.innsending.exceptions.NonCriticalException
 import no.nav.soknad.innsending.model.Adresse
 import no.nav.soknad.innsending.model.Maalgruppe
 import no.nav.soknad.innsending.model.PrefillData
@@ -80,7 +80,7 @@ class PrefillService(
 		val kontonummer: String
 		try {
 			kontonummer = kontoregisterService.getKontonummer()
-		} catch (exception: NonCriticalException) {
+		} catch (exception: ExternalIntegrationException) {
 			return PrefillData()
 		}
 

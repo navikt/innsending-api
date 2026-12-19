@@ -24,6 +24,7 @@ import org.springframework.web.client.ResourceAccessException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
+import java.time.Duration
 
 class ExternalCallsTest {
 
@@ -254,6 +255,95 @@ class ExternalCallsTest {
 			),
 			event.fields()
 		)
+	}
+
+	@Test
+	fun `callWithRetry retries once on 503 and succeeds on the second attempt`() {
+		var attempts = 0
+
+		val result = externalCalls.callWithRetry(ExternalOperation.KONTOREGISTER_HENT_AKTIV_KONTO, wait = Duration.ZERO) {
+			attempts++
+			if (attempts == 1) {
+				throw HttpServerErrorException.create(
+					org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", HttpHeaders.EMPTY,
+					ByteArray(0), StandardCharsets.UTF_8
+				)
+			}
+			"12345678901"
+		}
+
+		assertEquals("12345678901", result)
+		assertEquals(2, attempts)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.KONTOREGISTER, ExternalFailureType.HTTP_5XX))
+		assertEquals(
+			1,
+			registry.externalCallCount(ExternalOperation.KONTOREGISTER_HENT_AKTIV_KONTO, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE)
+		)
+		assertEquals(1, appender.list.count { it.level == Level.WARN })
+		assertEquals(0, appender.list.count { it.level == Level.ERROR })
+	}
+
+	@Test
+	fun `callWithRetry retries once on connection error and logs two attempts when both fail`() {
+		var attempts = 0
+
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.callWithRetry(ExternalOperation.KONTOREGISTER_HENT_AKTIV_KONTO, wait = Duration.ZERO) {
+				attempts++
+				throw ResourceAccessException("I/O error", SocketException("Connection reset"))
+			}
+		}
+
+		assertEquals(2, attempts)
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.CONNECTION, exception.failureType)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.KONTOREGISTER, ExternalFailureType.CONNECTION))
+		assertEquals(
+			1,
+			registry.externalCallCount(ExternalOperation.KONTOREGISTER_HENT_AKTIV_KONTO, ExternalCallOutcome.FAILURE, ExternalFailureType.CONNECTION)
+		)
+		assertEquals(1, appender.list.count { it.level == Level.WARN })
+		val errorEvent = appender.list.single { it.level == Level.ERROR }
+		assertEquals(2L, errorEvent.fields()["attempts"])
+	}
+
+	@Test
+	fun `callWithRetry does not retry non-transient HTTP errors`() {
+		var attempts = 0
+
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.callWithRetry(ExternalOperation.KONTOREGISTER_HENT_AKTIV_KONTO, wait = Duration.ZERO) {
+				attempts++
+				throw HttpServerErrorException.create(
+					org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error", HttpHeaders.EMPTY,
+					ByteArray(0), StandardCharsets.UTF_8
+				)
+			}
+		}
+
+		assertEquals(1, attempts)
+		assertEquals(500, exception.httpStatus)
+		assertEquals(0.0, registry.externalRetryCount(ExternalApp.KONTOREGISTER, ExternalFailureType.HTTP_5XX))
+		assertEquals(0, appender.list.count { it.level == Level.WARN })
+		val errorEvent = appender.list.single { it.level == Level.ERROR }
+		assertNull(errorEvent.fields()["attempts"])
+	}
+
+	@Test
+	fun `callWithRetry passes token failures through without retrying`() {
+		var attempts = 0
+		val tokenFailure = TokenServiceUnavailableException("Texas svarte 503")
+
+		val exception = assertThrows<TokenServiceUnavailableException> {
+			externalCalls.callWithRetry(ExternalOperation.KONTOREGISTER_HENT_AKTIV_KONTO, wait = Duration.ZERO) {
+				attempts++
+				throw tokenFailure
+			}
+		}
+
+		assertEquals(1, attempts)
+		assertSame(tokenFailure, exception)
+		assertEquals(emptyList<ILoggingEvent>(), appender.list)
 	}
 
 	private fun ILoggingEvent.fields(): Map<String, Any?> = keyValuePairs.orEmpty().associate { it.key to it.value }
