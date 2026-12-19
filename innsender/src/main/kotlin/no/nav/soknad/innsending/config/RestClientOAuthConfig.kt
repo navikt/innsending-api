@@ -30,13 +30,14 @@ class RestClientOAuthConfig(
 	private val defaultReadTimeout: Long = 1 // minutes
 	private val defaultConnectTimeout: Long = 20 // seconds
 	private val defaultExchangeTimeout: Long = 2 // minutes
+	private val kontoregisterReadTimeout: Duration = Duration.ofSeconds(30)
 
 	@Bean
 	@Qualifier("antivirusRestClient")
 	fun antivirusRestClient(restConfig: RestConfig): RestClient {
 		return RestClient.builder()
 			.baseUrl(restConfig.antivirusUrl)
-			.requestFactory(timeouts(readTimeoutMinutes = 2))
+			.requestFactory(timeouts(readTimeout = Duration.ofMinutes(2)))
 			.build()
 	}
 
@@ -93,14 +94,18 @@ class RestClientOAuthConfig(
 		@Value("\${texas.target.kontoregister}") target: String
 	): RestClient = restClientWithToken(
 		restConfig.kontoregisterUrl + "/api/borger",
-		{ accessTokenProvider.exchangeUserToken(target, userTokenSource.requireUserToken(target)) }
+		{ accessTokenProvider.exchangeUserToken(target, userTokenSource.requireUserToken(target)) },
+		readTimeout = kontoregisterReadTimeout
 	)
 
 	@Bean
 	@Profile("!(prod | dev)")
 	@Qualifier("kontoregisterApiRestClient")
-	fun kontoregisterApiClientWithoutAuth(restConfig: RestConfig) =
-		RestClient.builder().baseUrl(restConfig.kontoregisterUrl + "/api/borger").build()
+	fun kontoregisterApiClientWithoutAuth(restConfig: RestConfig): RestClient =
+		RestClient.builder()
+			.baseUrl(restConfig.kontoregisterUrl + "/api/borger")
+			.requestFactory(timeouts(readTimeout = kontoregisterReadTimeout))
+			.build()
 
 
 	@Bean
@@ -119,12 +124,12 @@ class RestClientOAuthConfig(
 		RestClient.builder().baseUrl(restConfig.soknadsMottakerHost).build()
 
 	private fun timeouts(
-		readTimeoutMinutes: Long = defaultReadTimeout,
+		readTimeout: Duration = Duration.ofMinutes(defaultReadTimeout),
 		connectTimeoutSeconds: Long = defaultConnectTimeout
 	): ClientHttpRequestFactory {
 		val factory =
 			SimpleClientHttpRequestFactory()  // MERK: støtter ikke http.patch bruk eventuelt JdkClientHttpRequestFactory
-		factory.setReadTimeout(Duration.ofMinutes(readTimeoutMinutes))
+		factory.setReadTimeout(readTimeout)
 		factory.setConnectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
 		return factory
 	}
@@ -132,10 +137,11 @@ class RestClientOAuthConfig(
 	private fun restClientWithToken(
 		baseUrl: String,
 		tokenSupplier: () -> String?,
-		subjectHandler: SubjectHandlerInterface? = null
+		subjectHandler: SubjectHandlerInterface? = null,
+		readTimeout: Duration = Duration.ofMinutes(defaultReadTimeout),
 	): RestClient = RestClient.builder()
 		.baseUrl(baseUrl)
-		.requestFactory(timeouts())
+		.requestFactory(timeouts(readTimeout = readTimeout))
 		.requestInterceptor(RequestHeaderInterceptor(tokenSupplier, applicationName, subjectHandler))
 		.build()
 

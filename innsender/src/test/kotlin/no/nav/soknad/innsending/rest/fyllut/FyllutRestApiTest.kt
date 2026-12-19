@@ -1070,6 +1070,26 @@ class FyllutRestApiTest : ApplicationTest() {
 	}
 
 	@Test
+	fun `Should return prefill-data without kontonummer when kontoregister is unavailable`() {
+		// Given
+		val url = "/kontoregister-api/api/borger/v1/hent-aktiv-konto"
+		wireMock.stubFor(
+			WireMock.get(WireMock.urlPathEqualTo(url)).atPriority(1)
+				.willReturn(WireMock.aResponse().withStatus(503))
+		)
+
+		// When
+		val response = api.getPrefillData("sokerFornavn,sokerKontonummer")
+
+		// Then
+		assertTrue(response != null)
+		assertEquals(200, response.statusCode.value())
+		assertEquals("Ola", response.body?.sokerFornavn)
+		assertNull(response.body?.sokerKontonummer)
+		wireMock.verify(2, WireMock.getRequestedFor(WireMock.urlPathEqualTo(url)))
+	}
+
+	@Test
 	fun `Should return 400 from prefill-data if invalid prop is sent`() {
 		// Given
 		val properties = "sokerFornavn,sokerEtternavn,sokerInvalid"
