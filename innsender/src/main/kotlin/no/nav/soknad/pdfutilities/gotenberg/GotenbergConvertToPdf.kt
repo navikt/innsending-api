@@ -1,5 +1,9 @@
 package no.nav.soknad.pdfutilities.gotenberg
 
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.exceptions.ErrorCode
 import no.nav.soknad.innsending.exceptions.IllegalActionException
 import no.nav.soknad.pdfutilities.FileToPdfInterface
@@ -22,11 +26,11 @@ import java.util.UUID
 class GotenbergConvertToPdf(
 	@Qualifier("gotenbergClient")
 	private val gotenbergClient: RestClient,
+	private val externalCalls: ExternalCalls,
 ) : FileToPdfInterface {
 	companion object GotenbergConsts {
 		private const val LIBRE_OFFICE_ROUTE = "/forms/libreoffice/convert"
 		private const val PDF_MERGE_ROUTE = "/forms/pdf/merge"
-		private const val GOTENBERG_TRACE_HEADER = "gotenberg-trace"
 	}
 
 	private val logger = LoggerFactory.getLogger(GotenbergConvertToPdf::class.java)
@@ -47,7 +51,12 @@ class GotenbergConvertToPdf(
 			build()
 		}
 
-		return convertFileRequest(fileName, multipartBody, LIBRE_OFFICE_ROUTE)
+		return convertFileRequest(
+			fileName,
+			multipartBody,
+			LIBRE_OFFICE_ROUTE,
+			ExternalOperation.UPLOAD_CONVERT_TO_PDF_KONVERTER_TIL_PDF,
+		)
 	}
 
 	override fun mergePdfs(fileName: String, docs: List<ByteArray>): ByteArray {
@@ -64,7 +73,12 @@ class GotenbergConvertToPdf(
 		}
 
 		val start = System.currentTimeMillis()
-		val merged =  convertFileRequest(fileName, multipartBody, PDF_MERGE_ROUTE)
+		val merged = convertFileRequest(
+			fileName,
+			multipartBody,
+			PDF_MERGE_ROUTE,
+			ExternalOperation.UPLOAD_CONVERT_TO_PDF_MERGE_PDF,
+		)
 		val tidsbruk = System.currentTimeMillis() - start
 		logger.debug("Tid brukt på å slå sammen filer=$tidsbruk")
 
@@ -74,52 +88,37 @@ class GotenbergConvertToPdf(
 	private fun convertFileRequest(
 		filename: String,
 		multipartBody: MultiValueMap<String, HttpEntity<*>>,
-		route: String
+		route: String,
+		operation: ExternalOperation,
 	): ByteArray {
-
-		val uri = route
-		logger.info( "Calling Gotenberg route=$uri")
-		val response = gotenbergClient
-			.post()
-			.uri(uri)
-			.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$filename\"")
-			.body(multipartBody)
-			.exchange { request, response ->
-
-				if (response.statusCode.is2xxSuccessful) {
-					response.body.readAllBytes()
-				} else if (response.statusCode.is4xxClientError) {
-					logger.warn("Gotenberg Client side error status = ${response.statusCode}")
-					throw IllegalActionException(errorResponse(response, uri), null, ErrorCode.TYPE_DETECTION_OR_CONVERSION_ERROR)
-				} else if (response.statusCode.is5xxServerError) {
-					logger.warn("Gotenberg Server side error status = ${response.statusCode}")
-					throw IllegalActionException(errorResponse(response, uri), null, ErrorCode.TYPE_DETECTION_OR_CONVERSION_ERROR)
-				} else {
-					logger.warn("Gotenberg call error status = ${response.statusCode}")
-					throw IllegalActionException(errorResponse(response, uri), null, ErrorCode.TYPE_DETECTION_OR_CONVERSION_ERROR)
+		logger.info("Calling Gotenberg route=$route")
+		val response = try {
+			externalCalls.call(operation) {
+				val body = gotenbergClient
+					.post()
+					.uri(route)
+					.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"$filename\"")
+					.body(multipartBody)
+					.retrieve()
+					.body(ByteArray::class.java)
+				if (body == null || body.isEmpty()) {
+					throw IllegalStateException("Got empty response when requesting $route")
 				}
+				body
 			}
-
-		if (response == null) {
-			throw IllegalActionException("Got empty response when requesting $uri", null, ErrorCode.TYPE_DETECTION_OR_CONVERSION_ERROR)
+		} catch (e: ExternalIntegrationException) {
+			if (e.failureType == ExternalFailureType.HTTP_4XX) {
+				throw IllegalActionException(
+					"Got ${e.httpStatus} when trying to convert file to PDF",
+					null,
+					ErrorCode.TYPE_DETECTION_OR_CONVERSION_ERROR,
+				)
+			}
+			throw e
 		}
-		logger.info("Called Gotenberg route=$uri with response.size=${response.size}")
+
+		logger.info("Called Gotenberg route=$route with response.size=${response.size}")
 		return response
-
-	}
-
-	private fun errorResponse(
-		response: RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse,
-		uri: String
-	): String {
-		val trace = response.headers.get(GOTENBERG_TRACE_HEADER)?.first()
-		if (response.statusCode.is4xxClientError) {
-			logger.error("Got ${response.statusCode} when requesting post $uri" + " header trace response: ${trace}")
-		} else {
-			logger.warn("Got ${response.statusCode} when requesting post $uri" + " header trace response: ${trace}")
-		}
-
-		return "Got ${response.statusCode} when trying to convert file to PDF"
 	}
 
 	private class ByteArrayMultipartFile(

@@ -1,5 +1,6 @@
 package no.nav.soknad.pdfutilities
 
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.io.MemoryUsageSetting
 import org.apache.pdfbox.io.RandomAccessRead
@@ -36,6 +37,9 @@ class PdfMerger(
 		logger.info("Merging av filer v.hj.a. Gotenberg")
 		try {
 			return pdfConverter.mergePdfs("mergedFile", docs)
+		} catch (ex: ExternalIntegrationException) {
+			logger.warn("Merge av PDF dokumenter i Gotenberg feilet: ${ex.message}")
+			throw ex
 		} catch (ex: Exception) {
 			logger.warn("Merge av PDF dokumenter i Gotenberg feilet", ex)
 			throw ex

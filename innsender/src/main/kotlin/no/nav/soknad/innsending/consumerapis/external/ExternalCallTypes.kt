@@ -7,6 +7,7 @@ enum class ExternalApp(val tag: String) {
 	KONTOREGISTER("sokos-kontoregister-person"),
 	SAF_SELVBETJENING("safselvbetjening"),
 	SOKNADSMOTTAKER("soknadsmottaker"),
+	UPLOAD_CONVERT_TO_PDF("upload-convert-to-pdf"),
 }
 
 enum class ExternalOperation(val app: ExternalApp, val tag: String) {
@@ -22,6 +23,8 @@ enum class ExternalOperation(val app: ExternalApp, val tag: String) {
 	SOKNADSMOTTAKER_SEND_SOKNAD(ExternalApp.SOKNADSMOTTAKER, "send-soknad"),
 	SOKNADSMOTTAKER_OPPRETT_BRUKERNOTIFIKASJON(ExternalApp.SOKNADSMOTTAKER, "opprett-brukernotifikasjon"),
 	SOKNADSMOTTAKER_AVSLUTT_BRUKERNOTIFIKASJON(ExternalApp.SOKNADSMOTTAKER, "avslutt-brukernotifikasjon"),
+	UPLOAD_CONVERT_TO_PDF_KONVERTER_TIL_PDF(ExternalApp.UPLOAD_CONVERT_TO_PDF, "konverter-til-pdf"),
+	UPLOAD_CONVERT_TO_PDF_MERGE_PDF(ExternalApp.UPLOAD_CONVERT_TO_PDF, "merge-pdf"),
 }
 
 enum class ExternalCallOutcome(val tag: String) {
