@@ -85,13 +85,13 @@ class SendTilPublisherClientTest {
 	}
 
 	@Test
-	fun `retries creating a notification on 503 and succeeds on the second attempt`() {
+	fun `retries creating a notification on 500 and succeeds on the second attempt`() {
 		wireMock.stubFor(
 			post(urlEqualTo("/notify/new"))
 				.inScenario("create-retry-success")
 				.whenScenarioStateIs(STARTED)
 				.willSetStateTo("recovered")
-				.willReturn(aResponse().withStatus(503))
+				.willReturn(aResponse().withStatus(500))
 		)
 		wireMock.stubFor(
 			post(urlEqualTo("/notify/new"))

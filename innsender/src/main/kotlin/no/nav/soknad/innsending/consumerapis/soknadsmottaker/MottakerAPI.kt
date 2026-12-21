@@ -86,6 +86,7 @@ class MottakerAPI(
 			retries = MAX_RETRIES,
 			wait = Duration.ofMillis(retryDelayMs),
 			multiplier = RETRY_MULTIPLIER,
+			retryableStatuses = RETRYABLE_HTTP_STATUSES,
 		) {
 			if (nologin) {
 				innsendingNoLoggedInMottakerApi.nologinSubmission(innsending, innsending.innsendingsId)
@@ -99,6 +100,7 @@ class MottakerAPI(
 	private companion object {
 		const val MAX_RETRIES = 3
 		const val RETRY_MULTIPLIER = 2.0
+		val RETRYABLE_HTTP_STATUSES = setOf(500, 502, 503, 504)
 	}
 
 }

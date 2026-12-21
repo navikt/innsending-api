@@ -34,11 +34,12 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		retries: Int = 1,
 		wait: Duration = DEFAULT_RETRY_WAIT,
 		multiplier: Double = 1.0,
+		retryableStatuses: Set<Int> = TRANSIENT_HTTP_STATUSES,
 		block: () -> T,
 	): T {
 		require(retries >= 0) { "retries must be >= 0" }
 		require(multiplier >= 1.0) { "multiplier must be >= 1.0" }
-		return call(operation) { executeWithRetry(operation.app, retries, wait, multiplier, block) }
+		return call(operation) { executeWithRetry(operation.app, retries, wait, multiplier, retryableStatuses, block) }
 	}
 
 	private fun <T> executeWithRetry(
@@ -46,6 +47,7 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		retries: Int,
 		wait: Duration,
 		multiplier: Double,
+		retryableStatuses: Set<Int>,
 		block: () -> T,
 	): T {
 		var attempt = 0
@@ -58,7 +60,7 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 					if (attempt > 0) throw ExternalRetriesExhaustedException(attempt.toLong(), failure)
 					throw failure
 				}
-				if (!isTransientHttpFailure(failure)) throw failure
+				if (!isTransientHttpFailure(failure, retryableStatuses)) throw failure
 				retrying(app, failure)
 				if (nextWaitMs > 0.0) {
 					try {
@@ -156,9 +158,9 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 
 	private fun secondsSince(start: Long): Double = (System.nanoTime() - start) / 1_000_000_000.0
 
-	private fun isTransientHttpFailure(exception: Throwable): Boolean =
+	private fun isTransientHttpFailure(exception: Throwable, retryableStatuses: Set<Int>): Boolean =
 		exception is ResourceAccessException ||
-			(exception is RestClientResponseException && exception.statusCode.value() in TRANSIENT_HTTP_STATUSES)
+			(exception is RestClientResponseException && exception.statusCode.value() in retryableStatuses)
 
 	private companion object {
 		val DEFAULT_RETRY_WAIT: Duration = Duration.ofMillis(200)

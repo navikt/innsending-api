@@ -89,13 +89,13 @@ class MottakerAPIClientTest {
 	}
 
 	@Test
-	fun `retries on 503 and succeeds when a later attempt succeeds`() {
+	fun `retries on 500 and succeeds when a later attempt succeeds`() {
 		wireMock.stubFor(
 			post(urlEqualTo("/loggedin-soknad"))
 				.inScenario("submit-retry-success")
 				.whenScenarioStateIs(STARTED)
 				.willSetStateTo("recovered")
-				.willReturn(aResponse().withStatus(503))
+				.willReturn(aResponse().withStatus(500))
 		)
 		wireMock.stubFor(
 			post(urlEqualTo("/loggedin-soknad"))

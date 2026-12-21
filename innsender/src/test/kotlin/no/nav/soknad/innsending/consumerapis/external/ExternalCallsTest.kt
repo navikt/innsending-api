@@ -385,6 +385,30 @@ class ExternalCallsTest {
 	}
 
 	@Test
+	fun `callWithRetry retries HTTP 500 when configured in retryableStatuses`() {
+		var attempts = 0
+
+		val result = externalCalls.callWithRetry(
+			operation = ExternalOperation.SOKNADSMOTTAKER_SEND_SOKNAD,
+			wait = Duration.ZERO,
+			retryableStatuses = setOf(500, 502, 503, 504),
+		) {
+			attempts++
+			if (attempts == 1) {
+				throw HttpServerErrorException.create(
+					org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error", HttpHeaders.EMPTY,
+					ByteArray(0), StandardCharsets.UTF_8
+				)
+			}
+			"ok"
+		}
+
+		assertEquals("ok", result)
+		assertEquals(2, attempts)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.SOKNADSMOTTAKER, ExternalFailureType.HTTP_5XX))
+	}
+
+	@Test
 	fun `callWithRetry rejects a multiplier below one`() {
 		assertThrows<IllegalArgumentException> {
 			externalCalls.callWithRetry(
