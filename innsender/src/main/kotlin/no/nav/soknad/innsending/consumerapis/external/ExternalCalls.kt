@@ -33,19 +33,23 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		operation: ExternalOperation,
 		retries: Int = 1,
 		wait: Duration = DEFAULT_RETRY_WAIT,
+		multiplier: Double = 1.0,
 		block: () -> T,
 	): T {
 		require(retries >= 0) { "retries must be >= 0" }
-		return call(operation) { executeWithRetry(operation.app, retries, wait, block) }
+		require(multiplier >= 1.0) { "multiplier must be >= 1.0" }
+		return call(operation) { executeWithRetry(operation.app, retries, wait, multiplier, block) }
 	}
 
 	private fun <T> executeWithRetry(
 		app: ExternalApp,
 		retries: Int,
 		wait: Duration,
+		multiplier: Double,
 		block: () -> T,
 	): T {
 		var attempt = 0
+		var nextWaitMs = wait.toMillis().toDouble()
 		while (true) {
 			try {
 				return block()
@@ -56,13 +60,14 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 				}
 				if (!isTransientHttpFailure(failure)) throw failure
 				retrying(app, failure)
-				if (wait > Duration.ZERO) {
+				if (nextWaitMs > 0.0) {
 					try {
-						Thread.sleep(wait.toMillis())
+						Thread.sleep(nextWaitMs.toLong())
 					} catch (_: InterruptedException) {
 						Thread.currentThread().interrupt()
 						throw failure
 					}
+					nextWaitMs = (nextWaitMs * multiplier).coerceAtMost(Long.MAX_VALUE.toDouble())
 				}
 				attempt++
 			}

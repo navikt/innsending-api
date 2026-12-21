@@ -87,7 +87,7 @@ gcp:
   buckets:
     fillagerBucketNavn: innsending-test-${random.uuid}
 
-# Testene sjekker antall forsøk, ikke ventetiden mellom dem. Produksjon bruker standardverdiene i @Retryable.
+# Testene sjekker antall forsøk, ikke ventetiden mellom dem. Produksjon bruker standardverdiene i klientene.
 retry:
   soknadsmottaker:
     delay-ms: 1

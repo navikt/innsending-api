@@ -1,6 +1,7 @@
 package no.nav.soknad.innsending.service
 
 import no.nav.soknad.innsending.config.RestConfig
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.consumerapis.pdl.PdlInterface
 import no.nav.soknad.innsending.consumerapis.skjema.KodeverkSkjema
 import no.nav.soknad.innsending.consumerapis.soknadsmottaker.MottakerInterface
@@ -189,19 +190,23 @@ class InnsendingService(
 		try {
 			soknadsmottakerAPI.sendInnSoknad(soknadDto, opplastedeVedlegg, avsender, bruker, soknadsDb.grantuserdigitalaccess)
 			innsenderMetrics.incSubmissionsCounter(soknadDto.visningsType)
+		} catch (e: ExternalIntegrationException) {
+			innsenderMetrics.incOperationsErrorCounter(operation, soknadDto.tema)
+			logger.warn("${soknadDto.innsendingsId}: Sending av søknad til soknadsmottaker feilet: ${e.message}")
+			return
 		} catch (e: Exception) {
-			exceptionHelper.reportException(e, operation, soknadDto.tema)
+			innsenderMetrics.incOperationsErrorCounter(operation, soknadDto.tema)
 			logger.error("${soknadDto.innsendingsId}: Feil ved sending av søknad til soknadsmottaker ${e.message}", e)
-			throw BackendErrorException("Feil ved sending av søknad ${soknadDto.innsendingsId} til NAV", e)
+			return
 		}
 
 		try {
 			val lagretSoknadDb = repo.updateStatusAvsenderAndAffecteduser(soknadsDb.copy(status=SoknadsStatus.Innsendt, avsender = avsender, affecteduser = bruker))
 			logger.info("$innsendingsId: sendInnForArkivering, satt soknad.status=${lagretSoknadDb.status}")
 		} catch (e: Exception) {
+			innsenderMetrics.incOperationsErrorCounter(operation, soknadDto.tema)
 			logger.error("${soknadDto.innsendingsId}: Feil ved oppdatering av status til Innsendt på innsending ${e.message}", e)
-			exceptionHelper.reportException(e, operation, soknadDto.tema)
-			throw BackendErrorException(message = "Feil ved sending av søknad ${soknadDto.innsendingsId} til NAV")
+			return
 		}
 		innsenderMetrics.incOperationsCounter(operation, soknadDto.tema)
 

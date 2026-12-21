@@ -174,8 +174,8 @@ class SubmissionPreparationFailureTest : ApplicationTest() {
 
 		api.submitDigitalApplication(soknad, listOf(uploadedAttachment(innsendingsId)), mainDocumentAlt = dailyTravelJson())
 			.assertHttpStatus(HttpStatus.OK)
-		// Await every attempt of the asynchronous forwarding, including the client's retries, before recovery.
-		verify(timeout = 20_000, exactly = FORWARDING_ATTEMPTS) {
+		// Await the failed asynchronous forwarding before recovery.
+		verify(timeout = 20_000, exactly = 1) {
 			soknadsmottaker.sendInnSoknad(match { it.innsendingsId == innsendingsId }, any(), any(), any(), any())
 		}
 		assertTrue(scheduledOperationsService.findNotSentInApplications(0).contains(innsendingsId))
@@ -184,7 +184,7 @@ class SubmissionPreparationFailureTest : ApplicationTest() {
 		runSendInSupervision()
 
 		val documents = mutableListOf<List<VedleggDto>>()
-		verify(timeout = 20_000, exactly = FORWARDING_ATTEMPTS + 1) {
+		verify(timeout = 20_000, exactly = 2) {
 			soknadsmottaker.sendInnSoknad(
 				match { it.innsendingsId == innsendingsId },
 				capture(documents),
@@ -284,8 +284,5 @@ class SubmissionPreparationFailureTest : ApplicationTest() {
 
 	private companion object {
 		const val DAILY_TRAVEL_JSON = "/__files/dagligreise-NAV-11-12.21B-08032024.json"
-
-		// One call plus three retries from @Retryable on MottakerInterface.sendInnSoknad.
-		const val FORWARDING_ATTEMPTS = 4
 	}
 }

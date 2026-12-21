@@ -9,18 +9,24 @@ import no.nav.soknad.arkivering.soknadsmottaker.model.AddNotification
 import no.nav.soknad.arkivering.soknadsmottaker.model.SoknadRef
 import no.nav.soknad.innsending.config.RestConfig
 import no.nav.soknad.innsending.consumerapis.HealthRequestInterface
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
+import java.time.Duration
 
 @Service
 @Profile("dev | prod")
 @Qualifier("notifikasjon")
 class SendTilPublisher(
 	private val restConfig: RestConfig,
-	@Qualifier("soknadsmottakerRestClient") soknadsmottakerRestClient: RestClient
+	@Qualifier("soknadsmottakerRestClient") soknadsmottakerRestClient: RestClient,
+	private val externalCalls: ExternalCalls,
+	@Value("\${retry.brukernotifikasjon.delay-ms:5000}") private val retryDelayMs: Long = 5000,
 ) : PublisherInterface, HealthRequestInterface {
 
 	private val logger = LoggerFactory.getLogger(javaClass)
@@ -37,12 +43,26 @@ class SendTilPublisher(
 	}
 
 	override fun avsluttBrukernotifikasjon(soknadRef: SoknadRef) {
-		cancelNotificationPublisherApi.cancelNotification(soknadRef)
+		externalCalls.callWithRetry(
+			operation = ExternalOperation.SOKNADSMOTTAKER_AVSLUTT_BRUKERNOTIFIKASJON,
+			retries = MAX_RETRIES,
+			wait = Duration.ofMillis(retryDelayMs),
+			multiplier = RETRY_MULTIPLIER,
+		) {
+			cancelNotificationPublisherApi.cancelNotification(soknadRef)
+		}
 	}
 
 	override fun opprettBrukernotifikasjon(nyNotifikasjon: AddNotification) {
 		logger.info("Send melding til ${restConfig.soknadsMottakerHost} for publisering av Brukernotifikasjon for ${nyNotifikasjon.soknadRef.innsendingId}")
-		notificationPublisherApi.newNotification(nyNotifikasjon)
+		externalCalls.callWithRetry(
+			operation = ExternalOperation.SOKNADSMOTTAKER_OPPRETT_BRUKERNOTIFIKASJON,
+			retries = MAX_RETRIES,
+			wait = Duration.ofMillis(retryDelayMs),
+			multiplier = RETRY_MULTIPLIER,
+		) {
+			notificationPublisherApi.newNotification(nyNotifikasjon)
+		}
 	}
 
 	override fun isReady(): String {
@@ -65,5 +85,10 @@ class SendTilPublisher(
 	override fun ping(): String {
 		healthApi.isAlive()
 		return "pong"
+	}
+
+	private companion object {
+		const val MAX_RETRIES = 5
+		const val RETRY_MULTIPLIER = 2.0
 	}
 }

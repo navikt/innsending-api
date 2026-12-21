@@ -355,6 +355,46 @@ class ExternalCallsTest {
 	}
 
 	@Test
+	fun `callWithRetry applies configured retries and backoff multiplier`() {
+		var attempts = 0
+		val startNs = System.nanoTime()
+
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.callWithRetry(
+				operation = ExternalOperation.SOKNADSMOTTAKER_SEND_SOKNAD,
+				retries = 2,
+				wait = Duration.ofMillis(25),
+				multiplier = 3.0,
+			) {
+				attempts++
+				throw HttpServerErrorException.create(
+					org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", HttpHeaders.EMPTY,
+					ByteArray(0), StandardCharsets.UTF_8
+				)
+			}
+		}
+
+		val elapsedMs = (System.nanoTime() - startNs) / 1_000_000
+		assertEquals(3, attempts)
+		assertTrue(elapsedMs >= 90, "Expected backoff waits of 25 ms + 75 ms, got $elapsedMs ms")
+		assertEquals(ExternalFailureType.HTTP_5XX, exception.failureType)
+		assertEquals(2.0, registry.externalRetryCount(ExternalApp.SOKNADSMOTTAKER, ExternalFailureType.HTTP_5XX))
+		val errorEvent = appender.list.single { it.level == Level.ERROR }
+		assertEquals(3L, errorEvent.fields()["attempts"])
+		assertEquals(2, appender.list.count { it.level == Level.WARN })
+	}
+
+	@Test
+	fun `callWithRetry rejects a multiplier below one`() {
+		assertThrows<IllegalArgumentException> {
+			externalCalls.callWithRetry(
+				operation = ExternalOperation.SOKNADSMOTTAKER_SEND_SOKNAD,
+				multiplier = 0.5,
+			) { "ok" }
+		}
+	}
+
+	@Test
 	fun `callGraphQL returns data and counts success when response has no errors`() = runBlocking {
 		val client = mockk<GraphQLWebClient>()
 		val request = mockk<GraphQLClientRequest<String>>()
