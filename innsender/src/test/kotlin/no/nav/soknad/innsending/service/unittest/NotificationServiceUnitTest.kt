@@ -1,5 +1,9 @@
 package no.nav.soknad.innsending.service.unittest
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.mockk.every
 import io.mockk.impl.annotations.InjectMockKs
 import io.mockk.impl.annotations.MockK
@@ -12,6 +16,10 @@ import no.nav.soknad.arkivering.soknadsmottaker.model.SoknadRef
 import no.nav.soknad.innsending.brukernotifikasjon.BrukernotifikasjonPublisher
 import no.nav.soknad.innsending.config.BrukerNotifikasjonConfig
 import no.nav.soknad.innsending.consumerapis.brukernotifikasjonpublisher.PublisherInterface
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
+import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.exceptions.ExceptionHelper
 import no.nav.soknad.innsending.location.UrlHandler
 import no.nav.soknad.innsending.repository.SoknadRepository
@@ -22,6 +30,7 @@ import no.nav.soknad.innsending.supervision.InnsenderMetrics
 import no.nav.soknad.innsending.utils.builders.SoknadDbDataTestBuilder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.slf4j.LoggerFactory
 import kotlin.test.assertEquals
 
 
@@ -166,6 +175,59 @@ class NotificationServiceUnitTest {
 		verify(exactly = 1) { soknadRepository.findByInnsendingsid(soknadDb.innsendingsid) }
 		verify(exactly = 0) { kafkaPublisher.avsluttBrukernotifikasjon(any()) }
 
+	}
+
+	@Test
+	fun `logs warning instead of error when soknadsmottaker fails with ExternalIntegrationException`() {
+		val soknadDb = SoknadDbDataTestBuilder(brukerId = defaultUser, skjemanr = "NAV 20-74.13", status = SoknadsStatus.Opprettet).build()
+		every { soknadRepository.findByInnsendingsid(soknadDb.innsendingsid) } returns soknadDb
+		every { urlHandler.getFyllutUrl(any()) } returns "https://fyllut.intern.nav.no/fyllut/${soknadDb.innsendingsid}"
+		every { urlHandler.getSendInnUrl(any()) } returns "https://sendinn.intern.nav.no/${soknadDb.innsendingsid}"
+		every { notifikasjonConfig.publisereEndringer } returns true
+		every { kafkaPublisher.opprettBrukernotifikasjon(any()) } throws ExternalIntegrationException(
+			operation = ExternalOperation.SOKNADSMOTTAKER_OPPRETT_BRUKERNOTIFIKASJON,
+			outcome = ExternalCallOutcome.FAILURE,
+			failureType = ExternalFailureType.HTTP_5XX,
+			httpStatus = 503,
+			cause = null,
+		)
+		every { kafkaPublisher.avsluttBrukernotifikasjon(any()) } throws ExternalIntegrationException(
+			operation = ExternalOperation.SOKNADSMOTTAKER_AVSLUTT_BRUKERNOTIFIKASJON,
+			outcome = ExternalCallOutcome.FAILURE,
+			failureType = ExternalFailureType.HTTP_5XX,
+			httpStatus = 503,
+			cause = null,
+		)
+
+		val logger = LoggerFactory.getLogger(NotificationService::class.java) as Logger
+		val appender = ListAppender<ILoggingEvent>().apply { start() }
+		logger.addAppender(appender)
+		try {
+			notificationService.create(soknadDb.innsendingsid)
+			notificationService.close(soknadDb.innsendingsid)
+		} finally {
+			logger.detachAppender(appender)
+		}
+
+		assertEquals(0, appender.list.count { it.level == Level.ERROR })
+		assertEquals(2, appender.list.count { it.level == Level.WARN })
+	}
+
+	@Test
+	fun `logs error when an unexpected failure occurs during notification publishing`() {
+		val soknadDb = SoknadDbDataTestBuilder(brukerId = defaultUser, skjemanr = "NAV 20-74.13", status = SoknadsStatus.Opprettet).build()
+		every { soknadRepository.findByInnsendingsid(soknadDb.innsendingsid) } throws IllegalStateException("DB feil")
+
+		val logger = LoggerFactory.getLogger(NotificationService::class.java) as Logger
+		val appender = ListAppender<ILoggingEvent>().apply { start() }
+		logger.addAppender(appender)
+		try {
+			notificationService.create(soknadDb.innsendingsid)
+		} finally {
+			logger.detachAppender(appender)
+		}
+
+		assertEquals(1, appender.list.count { it.level == Level.ERROR })
 	}
 
 

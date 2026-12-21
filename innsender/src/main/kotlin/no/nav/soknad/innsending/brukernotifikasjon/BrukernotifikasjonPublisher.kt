@@ -18,7 +18,6 @@ import no.nav.soknad.innsending.util.soknaddbdata.getSkjemaPath
 import no.nav.soknad.innsending.util.soknaddbdata.isEttersending
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
-import org.springframework.resilience.annotation.Retryable
 import org.springframework.stereotype.Service
 import org.springframework.web.util.UriComponentsBuilder
 import java.time.LocalDateTime
@@ -47,12 +46,6 @@ class BrukernotifikasjonPublisher(
 		"en" to ""
 	)
 
-	@Retryable(
-		maxRetries = 5,
-		delayString = "\${retry.brukernotifikasjon.delay-ms:5000}",
-		multiplier = 2.0,
-		jitter = 2
-	)
 	fun createNotification(inputSoknad: SoknadDbData, opts: NotificationOptions = NotificationOptions()): Boolean {
 		if (!notifikasjonConfig.publisereEndringer) {
 			return true
@@ -72,40 +65,29 @@ class BrukernotifikasjonPublisher(
 		}
 
 		logger.debug("${soknad.innsendingsid}: Skal publisere Brukernotifikasjon")
-		try {
-			val tittel = if (soknad.isEttersending()) "${getEttersendingPrefix(soknad)}${soknad.tittel}" else soknad.tittel
-			val lenke = createLink(soknad, opts.envQualifier)
-			val info = NotificationInfo(
-				tittel,
-				lenke,
-				daysUntil(soknad.skalslettesdato) + 1,
-				if (soknad.isEttersending()) listOf(Varsel(Varsel.Kanal.sms)) else emptyList(),
-				if (opts.erSystemGenerert && !opts.erNavInitiert) getUtsattTidspunkt() else null
-			)
-			val groupId = soknad.ettersendingsid ?: soknad.innsendingsid
-			val soknadRef = SoknadRef(
-				soknad.innsendingsid,
-				soknad.isEttersending(),
-				groupId,
-				soknad.brukerid!!,
-				soknad.opprettetdato.toOffsetDateTime(),
-				opts.erSystemGenerert
-			)
-			sendTilKafkaPublisher.opprettBrukernotifikasjon(AddNotification(soknadRef, info))
-			logger.info("${soknad.innsendingsid}: Har sendt melding om ny brukernotifikasjon med lenke $lenke")
-			return true
-		} catch (e: Exception) {
-			logger.warn("${soknad.innsendingsid}: Publisering av brukernotifikasjon feilet", e)
-			throw e
-		}
+		val tittel = if (soknad.isEttersending()) "${getEttersendingPrefix(soknad)}${soknad.tittel}" else soknad.tittel
+		val lenke = createLink(soknad, opts.envQualifier)
+		val info = NotificationInfo(
+			tittel,
+			lenke,
+			daysUntil(soknad.skalslettesdato) + 1,
+			if (soknad.isEttersending()) listOf(Varsel(Varsel.Kanal.sms)) else emptyList(),
+			if (opts.erSystemGenerert && !opts.erNavInitiert) getUtsattTidspunkt() else null
+		)
+		val groupId = soknad.ettersendingsid ?: soknad.innsendingsid
+		val soknadRef = SoknadRef(
+			soknad.innsendingsid,
+			soknad.isEttersending(),
+			groupId,
+			soknad.brukerid!!,
+			soknad.opprettetdato.toOffsetDateTime(),
+			opts.erSystemGenerert
+		)
+		sendTilKafkaPublisher.opprettBrukernotifikasjon(AddNotification(soknadRef, info))
+		logger.info("${soknad.innsendingsid}: Har sendt melding om ny brukernotifikasjon med lenke $lenke")
+		return true
 	}
 
-	@Retryable(
-		maxRetries = 5,
-		delayString = "\${retry.brukernotifikasjon.delay-ms:5000}",
-		multiplier = 2.0,
-		jitter = 2
-	)
 	fun closeNotification(soknad: SoknadDbData): Boolean {
 		if (!notifikasjonConfig.publisereEndringer) {
 			return true
@@ -115,21 +97,16 @@ class BrukernotifikasjonPublisher(
 			return false
 		}
 		logger.debug("${soknad.innsendingsid}: Skal avslutte Brukernotifikasjon")
-		try {
-			val soknadRef = SoknadRef(
-				soknad.innsendingsid,
-				soknad.isEttersending(),
-				soknad.ettersendingsid ?: soknad.innsendingsid,
-				soknad.brukerid!!,
-				soknad.opprettetdato.toOffsetDateTime(),
-			)
-			sendTilKafkaPublisher.avsluttBrukernotifikasjon(soknadRef)
-			logger.info("${soknad.innsendingsid}: Har sendt melding om avslutning av brukernotifikasjon")
-			return true
-		} catch (e: Exception) {
-			logger.warn("${soknad.innsendingsid}: Sending av melding om avslutning av brukernotifikasjon feilet", e)
-			throw e
-		}
+		val soknadRef = SoknadRef(
+			soknad.innsendingsid,
+			soknad.isEttersending(),
+			soknad.ettersendingsid ?: soknad.innsendingsid,
+			soknad.brukerid!!,
+			soknad.opprettetdato.toOffsetDateTime(),
+		)
+		sendTilKafkaPublisher.avsluttBrukernotifikasjon(soknadRef)
+		logger.info("${soknad.innsendingsid}: Har sendt melding om avslutning av brukernotifikasjon")
+		return true
 	}
 
 	private fun createLink(soknad: SoknadDbData, envQualifier: EnvQualifier?): String {

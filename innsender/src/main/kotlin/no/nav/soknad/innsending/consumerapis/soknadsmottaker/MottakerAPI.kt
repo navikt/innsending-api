@@ -7,6 +7,8 @@ import no.nav.soknad.arkivering.soknadsmottaker.api.HealthApi
 import no.nav.soknad.arkivering.soknadsmottaker.infrastructure.Serializer
 import no.nav.soknad.innsending.config.RestConfig
 import no.nav.soknad.innsending.consumerapis.HealthRequestInterface
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.model.DokumentSoknadDto
 import no.nav.soknad.innsending.model.VedleggDto
 import no.nav.soknad.innsending.model.VisningsType
@@ -15,16 +17,20 @@ import no.nav.soknad.innsending.util.mapping.translate
 import no.nav.soknad.innsending.util.maskerFnr
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
+import java.time.Duration
 
 @Service
 @Profile("dev | prod | endtoend")
 @Qualifier("mottaker")
 class MottakerAPI(
 	private val restConfig: RestConfig,
-	@Qualifier("soknadsmottakerRestClient") soknadsmottakerRestClient: RestClient
+	@Qualifier("soknadsmottakerRestClient") soknadsmottakerRestClient: RestClient,
+	private val externalCalls: ExternalCalls,
+	@Value("\${retry.soknadsmottaker.delay-ms:500}") private val retryDelayMs: Long = 500,
 ) : MottakerInterface, HealthRequestInterface {
 
 	private val logger = LoggerFactory.getLogger(javaClass)
@@ -68,17 +74,33 @@ class MottakerAPI(
 		brukerDto: BrukerDto?,
 		grantUserDigitalAccess: Boolean?,
 	) {
-		if (soknadDto.visningsType == VisningsType.nologin) {
-			val innsending = translate(soknadDto, vedleggsListe, avsenderDto, brukerDto, grantUserDigitalAccess)
-			combinedLogger.log("${soknadDto.innsendingsId}: klar til å sende inn (nologin)\n${maskerFnr(innsending)}\ntil ${restConfig.soknadsMottakerHost}", brukerDto?.id?: avsenderDto.id?: avsenderDto.navn ?: "NN")
-			innsendingNoLoggedInMottakerApi.nologinSubmission(innsending, innsending.innsendingsId)
-			logger.info("${soknadDto.innsendingsId}: sendt inn (nologin)")
-		} else {
-			val innsending = translate(soknadDto, vedleggsListe, avsenderDto, brukerDto, grantUserDigitalAccess)
-			combinedLogger.log("${soknadDto.innsendingsId}: klar til å sende inn (loggedin)\n${maskerFnr(innsending)}\ntil ${restConfig.soknadsMottakerHost}", brukerDto?.id?: avsenderDto.id?: avsenderDto.navn ?: "NN")
-			innsendingLoggedInMottakerApi.loggedInSubmission(innsending, innsending.innsendingsId)
-			logger.info("${soknadDto.innsendingsId}: sendt inn (loggedin)")
+		val innsending = translate(soknadDto, vedleggsListe, avsenderDto, brukerDto, grantUserDigitalAccess)
+		val nologin = soknadDto.visningsType == VisningsType.nologin
+		val mode = if (nologin) "nologin" else "loggedin"
+		combinedLogger.log(
+			"${soknadDto.innsendingsId}: klar til å sende inn ($mode)\n${maskerFnr(innsending)}\ntil ${restConfig.soknadsMottakerHost}",
+			brukerDto?.id ?: avsenderDto.id ?: avsenderDto.navn ?: "NN"
+		)
+		externalCalls.callWithRetry(
+			operation = ExternalOperation.SOKNADSMOTTAKER_SEND_SOKNAD,
+			retries = MAX_RETRIES,
+			wait = Duration.ofMillis(retryDelayMs),
+			multiplier = RETRY_MULTIPLIER,
+			retryableStatuses = RETRYABLE_HTTP_STATUSES,
+		) {
+			if (nologin) {
+				innsendingNoLoggedInMottakerApi.nologinSubmission(innsending, innsending.innsendingsId)
+			} else {
+				innsendingLoggedInMottakerApi.loggedInSubmission(innsending, innsending.innsendingsId)
+			}
 		}
+		logger.info("${soknadDto.innsendingsId}: sendt inn ($mode)")
+	}
+
+	private companion object {
+		const val MAX_RETRIES = 3
+		const val RETRY_MULTIPLIER = 2.0
+		val RETRYABLE_HTTP_STATUSES = setOf(500, 502, 503, 504)
 	}
 
 }

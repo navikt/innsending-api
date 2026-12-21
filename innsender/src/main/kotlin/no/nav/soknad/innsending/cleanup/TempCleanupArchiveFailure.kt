@@ -1,5 +1,6 @@
 package no.nav.soknad.innsending.cleanup
 
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.consumerapis.soknadsmottaker.MottakerInterface
 import no.nav.soknad.innsending.model.AvsenderDto
 import no.nav.soknad.innsending.model.BrukerDto
@@ -74,6 +75,8 @@ class TempCleanupArchiveFailure(
 
 				mottakerApi.sendInnSoknad(soknadDto, vedleggTilInnsending, avsender, bruker, soknadDb.grantuserdigitalaccess)
 				logger.info("$innsendingsId: sendt inn på nytt med ${vedleggTilInnsending.size} dokument(er)")
+			} catch (ex: ExternalIntegrationException) {
+				logger.warn("$innsendingsId: feilet ved resending av søknad til soknadsmottaker: ${ex.message}")
 			} catch (ex: Exception) {
 				logger.error("$innsendingsId: feilet ved oppdatering og resending av søknad", ex)
 			}

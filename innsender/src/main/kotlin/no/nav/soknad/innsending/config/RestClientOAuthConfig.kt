@@ -121,7 +121,10 @@ class RestClientOAuthConfig(
 	@Profile("!(prod | dev)")
 	@Qualifier("soknadsmottakerRestClient")
 	fun soknadsmottakerClientWithoutOAuth(restConfig: RestConfig) =
-		RestClient.builder().baseUrl(restConfig.soknadsMottakerHost).build()
+		RestClient.builder()
+			.baseUrl(restConfig.soknadsMottakerHost)
+			.requestFactory(timeouts())
+			.build()
 
 	private fun timeouts(
 		readTimeout: Duration = Duration.ofMinutes(defaultReadTimeout),
