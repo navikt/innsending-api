@@ -77,7 +77,7 @@ class GotenbergConvertToPdf(
 			fileName,
 			multipartBody,
 			PDF_MERGE_ROUTE,
-			ExternalOperation.UPLOAD_CONVERT_TO_PDF_SLAA_SAMMEN_PDF,
+			ExternalOperation.UPLOAD_CONVERT_TO_PDF_MERGE_PDF,
 		)
 		val tidsbruk = System.currentTimeMillis() - start
 		logger.debug("Tid brukt på å slå sammen filer=$tidsbruk")

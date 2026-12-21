@@ -80,7 +80,7 @@ class GotenbergConvertToPdfClientTest {
 		assertEquals(
 			1,
 			registry.externalCallCount(
-				ExternalOperation.UPLOAD_CONVERT_TO_PDF_SLAA_SAMMEN_PDF,
+				ExternalOperation.UPLOAD_CONVERT_TO_PDF_MERGE_PDF,
 				ExternalCallOutcome.SUCCESS,
 				ExternalFailureType.NONE,
 			)
@@ -153,13 +153,13 @@ class GotenbergConvertToPdfClientTest {
 			converter.mergePdfs("mergedFile", listOf("%PDF-1.7 a".toByteArray(), "%PDF-1.7 b".toByteArray()))
 		}
 
-		assertEquals(ExternalOperation.UPLOAD_CONVERT_TO_PDF_SLAA_SAMMEN_PDF, exception.operation)
+		assertEquals(ExternalOperation.UPLOAD_CONVERT_TO_PDF_MERGE_PDF, exception.operation)
 		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
 		assertEquals(ExternalFailureType.UNKNOWN, exception.failureType)
 		assertEquals(
 			1,
 			registry.externalCallCount(
-				ExternalOperation.UPLOAD_CONVERT_TO_PDF_SLAA_SAMMEN_PDF,
+				ExternalOperation.UPLOAD_CONVERT_TO_PDF_MERGE_PDF,
 				ExternalCallOutcome.FAILURE,
 				ExternalFailureType.UNKNOWN,
 			)

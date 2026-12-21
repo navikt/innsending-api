@@ -24,7 +24,7 @@ enum class ExternalOperation(val app: ExternalApp, val tag: String) {
 	SOKNADSMOTTAKER_OPPRETT_BRUKERNOTIFIKASJON(ExternalApp.SOKNADSMOTTAKER, "opprett-brukernotifikasjon"),
 	SOKNADSMOTTAKER_AVSLUTT_BRUKERNOTIFIKASJON(ExternalApp.SOKNADSMOTTAKER, "avslutt-brukernotifikasjon"),
 	UPLOAD_CONVERT_TO_PDF_KONVERTER_TIL_PDF(ExternalApp.UPLOAD_CONVERT_TO_PDF, "konverter-til-pdf"),
-	UPLOAD_CONVERT_TO_PDF_SLAA_SAMMEN_PDF(ExternalApp.UPLOAD_CONVERT_TO_PDF, "slaa-sammen-pdf"),
+	UPLOAD_CONVERT_TO_PDF_MERGE_PDF(ExternalApp.UPLOAD_CONVERT_TO_PDF, "merge-pdf"),
 }
 
 enum class ExternalCallOutcome(val tag: String) {
