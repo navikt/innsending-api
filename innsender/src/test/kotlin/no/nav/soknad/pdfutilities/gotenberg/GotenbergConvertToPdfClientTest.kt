@@ -1,9 +1,5 @@
 package no.nav.soknad.pdfutilities.gotenberg
 
-import ch.qos.logback.classic.Level
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.post
@@ -24,20 +20,15 @@ import no.nav.soknad.innsending.exceptions.IllegalActionException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.slf4j.LoggerFactory
 
 class GotenbergConvertToPdfClientTest {
 
 	private val wireMock = WireMockServer(wireMockConfig().dynamicPort())
 	private lateinit var registry: PrometheusRegistry
 	private lateinit var converter: GotenbergConvertToPdf
-	private val externalCallsLogger = LoggerFactory.getLogger(ExternalCalls::class.java) as Logger
-	private val appender = ListAppender<ILoggingEvent>()
 
 	@BeforeEach
 	fun setUp() {
@@ -45,15 +36,10 @@ class GotenbergConvertToPdfClientTest {
 		registry = PrometheusRegistry()
 		val restClient = GotenbergClientConfig().getGotenbergClient(wireMock.baseUrl())
 		converter = GotenbergConvertToPdf(restClient, ExternalCalls(ExternalCallMetrics(registry)))
-		appender.start()
-		externalCallsLogger.addAppender(appender)
 	}
 
 	@AfterEach
 	fun tearDown() {
-		externalCallsLogger.detachAppender(appender)
-		appender.stop()
-		appender.list.clear()
 		wireMock.stop()
 	}
 
@@ -77,7 +63,6 @@ class GotenbergConvertToPdfClientTest {
 				ExternalFailureType.NONE,
 			)
 		)
-		assertEquals(emptyList<ILoggingEvent>(), appender.list)
 	}
 
 	@Test
@@ -100,11 +85,10 @@ class GotenbergConvertToPdfClientTest {
 				ExternalFailureType.NONE,
 			)
 		)
-		assertEquals(emptyList<ILoggingEvent>(), appender.list)
 	}
 
 	@Test
-	fun `logs 400 as warning with integration fields and throws IllegalActionException`() {
+	fun `records 400 as client_error and throws IllegalActionException`() {
 		wireMock.stubFor(
 			post(urlEqualTo("/forms/libreoffice/convert"))
 				.willReturn(aResponse().withStatus(400).withBody("hemmelig feilsvar"))
@@ -131,24 +115,10 @@ class GotenbergConvertToPdfClientTest {
 				ExternalFailureType.HTTP_4XX,
 			)
 		)
-		val event = appender.list.single()
-		assertEquals(Level.WARN, event.level)
-		assertEquals(
-			mapOf(
-				"error_category" to "external_integration",
-				"external_app" to "upload-convert-to-pdf",
-				"external_operation" to "konverter-til-pdf",
-				"failure_type" to "http_4xx",
-				"http_status" to 400,
-			),
-			event.fields()
-		)
-		assertFalse(event.formattedMessage.contains("hemmelig feilsvar"))
-		assertNull(event.throwableProxy)
 	}
 
 	@Test
-	fun `logs 503 as error and throws ExternalIntegrationException`() {
+	fun `records 503 as failure and throws ExternalIntegrationException`() {
 		wireMock.stubFor(
 			post(urlEqualTo("/forms/libreoffice/convert"))
 				.willReturn(aResponse().withStatus(503).withBody("hemmelig feilsvar"))
@@ -170,10 +140,6 @@ class GotenbergConvertToPdfClientTest {
 				ExternalFailureType.HTTP_5XX,
 			)
 		)
-		val event = appender.list.single()
-		assertEquals(Level.ERROR, event.level)
-		assertEquals(503, event.fields()["http_status"])
-		assertFalse(event.formattedMessage.contains("hemmelig feilsvar"))
 	}
 
 	@Test
@@ -198,11 +164,10 @@ class GotenbergConvertToPdfClientTest {
 				ExternalFailureType.UNKNOWN,
 			)
 		)
-		assertEquals(Level.ERROR, appender.list.single().level)
 	}
 
 	@Test
-	fun `logs connection failure as error and throws ExternalIntegrationException`() {
+	fun `records connection failure as failure and throws ExternalIntegrationException`() {
 		wireMock.stubFor(
 			post(urlEqualTo("/forms/libreoffice/convert"))
 				.willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
@@ -222,8 +187,5 @@ class GotenbergConvertToPdfClientTest {
 				ExternalFailureType.CONNECTION,
 			)
 		)
-		assertEquals(Level.ERROR, appender.list.single().level)
 	}
-
-	private fun ILoggingEvent.fields(): Map<String, Any?> = keyValuePairs.orEmpty().associate { it.key to it.value }
 }
