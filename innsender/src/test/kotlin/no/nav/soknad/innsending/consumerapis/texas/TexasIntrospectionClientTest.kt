@@ -1,8 +1,18 @@
 package no.nav.soknad.innsending.consumerapis.texas
 
+import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import io.prometheus.metrics.model.registry.PrometheusRegistry
+import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
+import no.nav.soknad.innsending.consumerapis.external.externalCallCount
+import no.nav.soknad.innsending.consumerapis.external.externalRetryCount
 import no.nav.soknad.innsending.consumerapis.token.IntrospectionResult
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import no.nav.soknad.innsending.security.TokenIssuer
@@ -10,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -22,7 +33,6 @@ import org.springframework.test.web.client.match.MockRestRequestMatchers.request
 import org.springframework.test.web.client.response.MockRestResponseCreators.withException
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
 import org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess
-import org.slf4j.LoggerFactory
 import org.springframework.web.client.RestClient
 import java.net.SocketTimeoutException
 import java.time.Duration
@@ -37,14 +47,17 @@ class TexasIntrospectionClientTest {
 	private val endpoint = "http://texas.test/api/v1/introspect"
 	private val token = "eyJhbGciOiJSUzI1NiJ9.innkommende-token-med-pid.signatur"
 
+	private lateinit var registry: PrometheusRegistry
 	private lateinit var server: MockRestServiceServer
 	private lateinit var client: TexasIntrospectionClient
 
 	@BeforeEach
 	fun setUp() {
+		registry = PrometheusRegistry()
+		val externalCalls = ExternalCalls(ExternalCallMetrics(registry))
 		val builder = RestClient.builder()
 		server = MockRestServiceServer.bindTo(builder).build()
-		client = TexasIntrospectionClient(builder.build(), endpoint, retryWait = Duration.ZERO)
+		client = TexasIntrospectionClient(builder.build(), endpoint, externalCalls, retryWait = Duration.ZERO)
 	}
 
 	@Test
@@ -58,6 +71,7 @@ class TexasIntrospectionClientTest {
 
 		assertTrue(result.active)
 		assertEquals(mapOf("pid" to "12345678901", "acr" to "idporten-loa-high"), result.claims)
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_INTROSPECT, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 		server.verify()
 	}
 
@@ -72,6 +86,7 @@ class TexasIntrospectionClientTest {
 		assertTrue(result.claims.isEmpty())
 		assertFalse(result.toString().contains(token))
 		assertFalse(result.toString().contains("12345678901"))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_INTROSPECT, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 	}
 
 	@ParameterizedTest
@@ -84,6 +99,9 @@ class TexasIntrospectionClientTest {
 
 		assertEquals("Texas svarte $status på introspeksjon for identity_provider=tokenx", error.message)
 		assertNull(error.cause)
+		val expectedFailureType = if (status < 500) ExternalFailureType.HTTP_4XX else ExternalFailureType.HTTP_5XX
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_INTROSPECT, ExternalCallOutcome.FAILURE, expectedFailureType))
+		assertEquals(0.0, registry.externalRetryCount(ExternalApp.TEXAS, expectedFailureType))
 		server.verify()
 	}
 
@@ -97,6 +115,8 @@ class TexasIntrospectionClientTest {
 
 		assertEquals("Texas svarte $status på introspeksjon for identity_provider=tokenx", error.message)
 		assertNull(error.cause)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.TEXAS, ExternalFailureType.HTTP_5XX))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_INTROSPECT, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_5XX))
 		server.verify()
 	}
 
@@ -108,6 +128,8 @@ class TexasIntrospectionClientTest {
 
 		assertFalse(error.message!!.contains(token))
 		assertNull(error.cause)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.TEXAS, ExternalFailureType.TIMEOUT))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_INTROSPECT, ExternalCallOutcome.FAILURE, ExternalFailureType.TIMEOUT))
 		server.verify()
 	}
 
@@ -120,6 +142,8 @@ class TexasIntrospectionClientTest {
 		val result = client.introspect(TokenIssuer.TOKENX, token)
 
 		assertTrue(result.active)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.TEXAS, ExternalFailureType.TIMEOUT))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_INTROSPECT, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 		server.verify()
 	}
 
@@ -138,12 +162,13 @@ class TexasIntrospectionClientTest {
 		server.expect(once(), requestTo(endpoint)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON))
 
 		assertFailsWith<TokenServiceUnavailableException> { client.introspect(TokenIssuer.TOKENX, token) }
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_INTROSPECT, ExternalCallOutcome.FAILURE, ExternalFailureType.UNKNOWN))
 		server.verify()
 	}
 
 	@Test
-	fun `the retry log contains neither the token nor the response from Texas`() {
-		val logger = LoggerFactory.getLogger(TexasRetry::class.java) as Logger
+	fun `retry and failure logs use the common format and contain neither the token nor the response from Texas`() {
+		val logger = LoggerFactory.getLogger(ExternalCalls::class.java) as Logger
 		val appender = ListAppender<ILoggingEvent>().apply { start() }
 		logger.addAppender(appender)
 		try {
@@ -152,7 +177,17 @@ class TexasIntrospectionClientTest {
 
 			assertFailsWith<TokenServiceUnavailableException> { client.introspect(TokenIssuer.TOKENX, token) }
 
-			assertEquals(1, appender.list.size)
+			assertEquals(2, appender.list.size)
+			assertEquals(Level.WARN, appender.list[0].level)
+			assertEquals(Level.ERROR, appender.list[1].level)
+			val fields = appender.list[1].keyValuePairs.orEmpty().associate { it.key to it.value }
+			assertEquals("external_integration", fields["error_category"])
+			assertEquals("texas", fields["external_app"])
+			assertEquals("introspect", fields["external_operation"])
+			assertEquals("http_5xx", fields["failure_type"])
+			assertEquals(503, fields["http_status"])
+			assertEquals(2L, fields["attempts"])
+			assertEquals("tokenx", fields["identity_provider"])
 			appender.list.forEach {
 				assertFalse(it.formattedMessage.contains(token))
 				assertFalse(it.formattedMessage.contains("12345678901"))

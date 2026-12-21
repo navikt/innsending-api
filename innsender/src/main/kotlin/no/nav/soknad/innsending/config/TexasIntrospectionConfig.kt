@@ -1,5 +1,6 @@
 package no.nav.soknad.innsending.config
 
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
 import no.nav.soknad.innsending.consumerapis.texas.TexasIntrospectionClient
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -20,6 +21,7 @@ class TexasIntrospectionConfig {
 	@Bean
 	fun texasIntrospectionClient(
 		@Value("\${texas.introspection-endpoint:}") introspectionEndpoint: String,
+		externalCalls: ExternalCalls,
 	): TexasIntrospectionClient {
 		// 0,5 s for å koble til og 1,5 s for hver lesing fra socketen, per forsøk. Grensen gjelder ikke hele kallet: et svar
 		// som kommer bit for bit, kan i teorien ta lengre tid. Texas kjører på localhost og svarer med lite JSON
@@ -28,11 +30,15 @@ class TexasIntrospectionConfig {
 			setConnectTimeout(connectTimeout)
 			setReadTimeout(TIMEOUT.minus(connectTimeout))
 		}
-		return TexasIntrospectionClient(RestClient.builder().requestFactory(requestFactory).build(), introspectionEndpoint)
+		return TexasIntrospectionClient(
+			RestClient.builder().requestFactory(requestFactory).build(),
+			introspectionEndpoint,
+			externalCalls,
+		)
 	}
 
 	private companion object {
-		// Vedtatt i #461: 2 sekunder for introspeksjon, fordelt på tilkobling og lesing. TexasRetry prøver én gang
+		// Vedtatt i #461: 2 sekunder for introspeksjon, fordelt på tilkobling og lesing. ExternalCalls prøver én gang
 		// til, så et kall kan ta rundt 4,2 sekunder før det gir opp
 		val TIMEOUT: Duration = Duration.ofSeconds(2)
 	}

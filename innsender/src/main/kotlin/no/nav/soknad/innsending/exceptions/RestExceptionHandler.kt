@@ -201,14 +201,15 @@ class RestExceptionHandler {
 		)
 	}
 
-	// 503: vi fikk ikke token fra Texas. Feilen er vår, så den skal aldri gi 401 eller 403 til den som kaller
+	// 503: vi fikk ikke token fra Texas. Feilen er vår, så den skal aldri gi 401 eller 403 til den som kaller.
+	// ExternalCalls har allerede logget feilen
 	@ExceptionHandler
 	fun texasUnavailableException(
 		request: HttpServletRequest,
 		exception: TokenServiceUnavailableException
 	): ResponseEntity<RestErrorResponseDto> {
 		val outcome = request.getAttribute(TokenValidationOutcome.ATTRIBUTE) as? TokenValidationOutcome
-		logger.error("Feil ved kall til ${request.requestURI}: ${exception.message}" + (outcome?.let { " ($it)" } ?: ""))
+		logger.warn("Feil ved kall til ${request.requestURI}: ${exception.message}" + (outcome?.let { " ($it)" } ?: ""))
 
 		return ResponseEntity(
 			RestErrorResponseDto(

@@ -3,6 +3,7 @@ package no.nav.soknad.innsending.service
 import no.nav.soknad.innsending.config.RestConfig
 import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.consumerapis.pdl.PdlInterface
+import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import no.nav.soknad.innsending.consumerapis.skjema.KodeverkSkjema
 import no.nav.soknad.innsending.consumerapis.soknadsmottaker.MottakerInterface
 import no.nav.soknad.innsending.exceptions.*
@@ -191,6 +192,10 @@ class InnsendingService(
 			soknadsmottakerAPI.sendInnSoknad(soknadDto, opplastedeVedlegg, avsender, bruker, soknadsDb.grantuserdigitalaccess)
 			innsenderMetrics.incSubmissionsCounter(soknadDto.visningsType)
 		} catch (e: ExternalIntegrationException) {
+			innsenderMetrics.incOperationsErrorCounter(operation, soknadDto.tema)
+			logger.warn("${soknadDto.innsendingsId}: Sending av søknad til soknadsmottaker feilet: ${e.message}")
+			return
+		} catch (e: TokenServiceUnavailableException) {
 			innsenderMetrics.incOperationsErrorCounter(operation, soknadDto.tema)
 			logger.warn("${soknadDto.innsendingsId}: Sending av søknad til soknadsmottaker feilet: ${e.message}")
 			return

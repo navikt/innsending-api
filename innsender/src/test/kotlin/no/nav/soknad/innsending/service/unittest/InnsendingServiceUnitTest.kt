@@ -14,6 +14,7 @@ import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationExcepti
 import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
 import no.nav.soknad.innsending.consumerapis.pdl.PdlInterface
 import no.nav.soknad.innsending.consumerapis.soknadsmottaker.MottakerInterface
+import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import no.nav.soknad.innsending.exceptions.ExceptionHelper
 import no.nav.soknad.innsending.repository.domain.enums.SoknadsStatus
 import no.nav.soknad.innsending.service.DocumentService
@@ -75,6 +76,13 @@ class InnsendingServiceUnitTest {
 		assertEquals(1, events.count { it.level == Level.WARN })
 		verify(exactly = 1) { innsenderMetrics.incOperationsErrorCounter(InnsenderOperation.SEND_INN.name, "FOS") }
 		verify(exactly = 0) { exceptionHelper.reportException(any(), any(), any()) }
+		verify(exactly = 0) { repo.updateStatusAvsenderAndAffecteduser(any()) }
+
+		every { soknadsmottakerAPI.sendInnSoknad(any(), any(), any(), any(), any()) } throws TokenServiceUnavailableException("Texas svarte 503")
+		val texasEvents = captureLogs { innsendingService.sendInnForArkivering(soknadDb.innsendingsid) }
+		assertEquals(0, texasEvents.count { it.level == Level.ERROR })
+		assertEquals(1, texasEvents.count { it.level == Level.WARN })
+		verify(exactly = 2) { innsenderMetrics.incOperationsErrorCounter(InnsenderOperation.SEND_INN.name, "FOS") }
 		verify(exactly = 0) { repo.updateStatusAvsenderAndAffecteduser(any()) }
 	}
 

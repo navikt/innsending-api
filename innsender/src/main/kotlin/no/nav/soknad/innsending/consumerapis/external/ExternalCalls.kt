@@ -18,12 +18,18 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 
 	private val logger = LoggerFactory.getLogger(javaClass)
 
-	fun <T> call(operation: ExternalOperation, block: () -> T): T {
+	fun <T> call(operation: ExternalOperation, block: () -> T): T = call(operation, { emptyMap() }, block)
+
+	fun <T> call(
+		operation: ExternalOperation,
+		extraFailureFields: (Throwable) -> Map<String, Any?>,
+		block: () -> T,
+	): T {
 		val start = System.nanoTime()
 		val result = try {
 			block()
 		} catch (exception: Exception) {
-			throw failed(operation, start, exception)
+			throw failed(operation, start, exception, extraFailureFields)
 		}
 		metrics.observeCall(operation, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE, secondsSince(start))
 		return result
@@ -35,11 +41,14 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		wait: Duration = DEFAULT_RETRY_WAIT,
 		multiplier: Double = 1.0,
 		retryableStatuses: Set<Int> = TRANSIENT_HTTP_STATUSES,
+		extraFailureFields: (Throwable) -> Map<String, Any?> = { emptyMap() },
 		block: () -> T,
 	): T {
 		require(retries >= 0) { "retries must be >= 0" }
 		require(multiplier >= 1.0) { "multiplier must be >= 1.0" }
-		return call(operation) { executeWithRetry(operation.app, retries, wait, multiplier, retryableStatuses, block) }
+		return call(operation, extraFailureFields) {
+			executeWithRetry(operation.app, retries, wait, multiplier, retryableStatuses, block)
+		}
 	}
 
 	private fun <T> executeWithRetry(
@@ -105,21 +114,26 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 	}
 
 	fun retrying(app: ExternalApp, failure: Throwable) {
-		val classification = classify(failure)
+		val classification = classify(failure, app.expectedClientErrors)
 		metrics.incRetry(app, classification.failureType)
 		logger.atWarn()
 			.withIntegrationFields(app, null, classification)
-			.log("Kall til ${app.tag} feilet, prøver på nytt: ${describe(failure, classification)}")
+			.log("Kall til ${app.tag} feilet, prøver på nytt: ${describe(app, failure, classification)}")
 	}
 
-	private fun failed(operation: ExternalOperation, start: Long, exception: Exception): Exception {
+	private fun failed(
+		operation: ExternalOperation,
+		start: Long,
+		exception: Exception,
+		extraFailureFields: (Throwable) -> Map<String, Any?> = { emptyMap() },
+	): Exception {
 		val retriesExhausted = exception.causeChain().filterIsInstance<ExternalRetriesExhaustedException>().firstOrNull()
 		val failure = retriesExhausted?.cause ?: exception
 		if (failure is ExternalIntegrationException || failure is CancellationException ||
 			failure is TokenServiceUnavailableException || failure is MissingUserTokenException
 		) return failure
 
-		val classification = classify(failure)
+		val classification = classify(failure, operation.app.expectedClientErrors)
 		metrics.observeCall(operation, classification.outcome, classification.failureType, secondsSince(start))
 
 		val attempts = retriesExhausted?.let { it.retries + 1 }?.takeIf { it > 1 }
@@ -128,9 +142,16 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		event
 			.withIntegrationFields(operation.app, operation, classification)
 			.apply { attempts?.let { addKeyValue("attempts", it) } }
-			.log("Kall til ${operation.app.tag} feilet$attemptsText: ${operation.tag}. ${describe(failure, classification)}")
+			.apply {
+				extraFailureFields(failure).forEach { (key, value) ->
+					if (value != null && (key != "http_status" || classification.httpStatus == null)) {
+						addKeyValue(key, value)
+					}
+				}
+			}
+			.log("Kall til ${operation.app.tag} feilet$attemptsText: ${operation.tag}. ${describe(operation.app, failure, classification)}")
 
-		val cause = if (classification.httpStatus == null) failure else null
+		val cause = if (classification.httpStatus == null && !operation.app.redactExceptionMessages) failure else null
 		return ExternalIntegrationException(
 			operation, classification.outcome, classification.failureType, classification.httpStatus, cause
 		)
@@ -147,11 +168,16 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		.addKeyValue("failure_type", classification.failureType.tag)
 		.apply { classification.httpStatus?.let { addKeyValue("http_status", it) } }
 
-	private fun describe(exception: Throwable, classification: ExternalFailureClassification): String = when {
+	private fun describe(
+		app: ExternalApp,
+		exception: Throwable,
+		classification: ExternalFailureClassification,
+	): String = when {
 		classification.httpStatus != null -> "Status ${classification.httpStatus}"
 		exception is ExternalGraphQLErrorException -> exception.message.orEmpty()
-		classification.failureType == ExternalFailureType.UNKNOWN ->
-			exception.causeChain().joinToString(" <- ") { it.javaClass.simpleName }
+		// For apper med sensitive feilmeldinger (som Texas) kan meldinger inneholde token eller responsinnhold
+		classification.failureType == ExternalFailureType.UNKNOWN || app.redactExceptionMessages ->
+			exception.causeChain(MAX_CAUSE_CHAIN_FOR_LOG).joinToString(" <- ") { it.javaClass.simpleName }
 
 		else -> exception.causeChain().last().let { "${it.javaClass.simpleName}: ${it.message ?: "ingen melding"}" }
 	}
@@ -162,8 +188,9 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		exception is ResourceAccessException ||
 			(exception is RestClientResponseException && exception.statusCode.value() in retryableStatuses)
 
-	private companion object {
-		val DEFAULT_RETRY_WAIT: Duration = Duration.ofMillis(200)
-		val TRANSIENT_HTTP_STATUSES = setOf(502, 503, 504)
+	companion object {
+		internal val DEFAULT_RETRY_WAIT: Duration = Duration.ofMillis(200)
+		private val TRANSIENT_HTTP_STATUSES = setOf(502, 503, 504)
+		private const val MAX_CAUSE_CHAIN_FOR_LOG = 4
 	}
 }

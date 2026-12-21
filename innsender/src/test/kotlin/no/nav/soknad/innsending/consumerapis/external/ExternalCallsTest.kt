@@ -491,5 +491,40 @@ class ExternalCallsTest {
 		assertEquals(Level.ERROR, appender.list.single().level)
 	}
 
+	@Test
+	fun `extraFailureFields attaches custom fields without overwriting http_status from an HTTP error`() {
+		assertThrows<ExternalIntegrationException> {
+			externalCalls.call(
+				operation = ExternalOperation.TEXAS_TOKEN,
+				extraFailureFields = { mapOf("identity_provider" to "entra_id", "http_status" to 200) },
+			) {
+				throw HttpServerErrorException.create(
+					org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", HttpHeaders.EMPTY,
+					ByteArray(0), StandardCharsets.UTF_8
+				)
+			}
+		}
+
+		val fields = appender.list.single().fields()
+		assertEquals("entra_id", fields["identity_provider"])
+		assertEquals(503, fields["http_status"])
+	}
+
+	@Test
+	fun `Texas failures never log raw exception messages or retain cause even on connection errors`() {
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.call(ExternalOperation.TEXAS_TOKEN) {
+				throw ResourceAccessException("I/O error", SocketException("hemmelig-token-i-melding"))
+			}
+		}
+
+		assertEquals(ExternalFailureType.CONNECTION, exception.failureType)
+		assertNull(exception.cause)
+		val event = appender.list.single()
+		assertEquals(Level.ERROR, event.level)
+		assertFalse(event.formattedMessage.contains("hemmelig-token-i-melding"))
+		assertNull(event.throwableProxy)
+	}
+
 	private fun ILoggingEvent.fields(): Map<String, Any?> = keyValuePairs.orEmpty().associate { it.key to it.value }
 }

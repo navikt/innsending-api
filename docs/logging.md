@@ -23,14 +23,14 @@ Vi logger ikke response body fra appen, fordi den kan inneholde personopplysning
 
 - `ExternalCalls` logger forsøk som skal prøves på nytt som `WARN`.
 - `ExternalCalls` logger et kall vi gir opp som `ERROR`. Når klienten har gjort nye forsøk, pakker den feilen i `ExternalRetriesExhaustedException` så `ExternalCalls` kan sette `attempts`.
-- Statusene 400, 404, 409 og 422 betyr at appen svarte, men ikke hadde data. `ExternalCalls` logger dem som `WARN` med utfallet `client_error`. Det samme gjelder GraphQL-feil der alle kodene er `not_found` eller `bad_request`.
+- Statusene 400, 404, 409 og 422 betyr normalt at appen svarte, men ikke hadde data. `ExternalCalls` logger dem som `WARN` med utfallet `client_error`. Det samme gjelder GraphQL-feil der alle kodene er `not_found` eller `bad_request`. For `texas` er alle 4xx-svar uventede feil og logges som `ERROR` med utfallet `failure`.
 - En GraphQL-response med `errors` eller uten `data` er et feilet kall.
 
 ### Unntakshåndtering
 
 `ExternalCalls` kaster `ExternalIntegrationException`. Den som kaller, bestemmer om vi skal bruke en reserveløsning. Når unntaket når `RestExceptionHandler`, logger vi `WARN` og returnerer 503 ved `failure` og 500 ved `client_error`.
 
-Tokenfeil gjelder Texas eller manglende brukertoken, ikke appen vi kaller. De går videre uendret.
+Kall mot `texas` (maskintoken, tokenutveksling og introspeksjon) går også gjennom `ExternalCalls`. Klientene oversetter feil til `TokenServiceUnavailableException` uten `cause` eller responsinnhold, og legger på trygge diagnostikkfelt (`identity_provider`, `target`, `exception_types` og `http_status` også når svaret var 200 men tolkningen feilet). For `texas` logger `ExternalCalls` bare unntakstypene, aldri rå feilmeldinger. Når `TokenServiceUnavailableException` oppstår under et kall mot en annen ekstern app, sender den ytre `ExternalCalls` unntaket videre uendret så feilen bare teller mot `texas`. I `RestExceptionHandler` logger `TokenServiceUnavailableException` som `WARN` og returnerer 503.
 
 ### Metrikker og varsler
 

@@ -1,13 +1,22 @@
 package no.nav.soknad.innsending.consumerapis.texas
 
-import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import io.prometheus.metrics.model.registry.PrometheusRegistry
 import net.logstash.logback.encoder.LogstashEncoder
+import no.nav.soknad.innsending.consumerapis.external.ExternalApp
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
+import no.nav.soknad.innsending.consumerapis.external.externalCallCount
+import no.nav.soknad.innsending.consumerapis.external.externalRetryCount
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -49,6 +58,7 @@ class TexasTokenClientTest {
 	private val token = "eyJhbGciOiJSUzI1NiJ9.hemmelig-texas-token.signatur"
 	private val privateMarkers = listOf("synthetic-raw-message", "synthetic-body", "synthetic-cause", "synthetic-suppressed", "synthetic-header", "synthetic-person-data")
 
+	private lateinit var registry: PrometheusRegistry
 	private lateinit var server: MockRestServiceServer
 	private lateinit var client: TexasTokenClient
 
@@ -57,9 +67,11 @@ class TexasTokenClientTest {
 
 	@BeforeEach
 	fun setUp() {
+		registry = PrometheusRegistry()
+		val externalCalls = ExternalCalls(ExternalCallMetrics(registry))
 		val builder = RestClient.builder()
 		server = MockRestServiceServer.bindTo(builder).build()
-		client = TexasTokenClient(builder.build(), tokenEndpoint, exchangeEndpoint, retryWait = Duration.ZERO)
+		client = TexasTokenClient(builder.build(), tokenEndpoint, exchangeEndpoint, externalCalls, retryWait = Duration.ZERO)
 		appender.start()
 		rootLogger.addAppender(appender)
 	}
@@ -80,7 +92,8 @@ class TexasTokenClientTest {
 
 		assertEquals(token, client.getMachineToken(target))
 		server.verify()
-		assertEquals(0, diagnosticEvents().size)
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_TOKEN, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
+		assertEquals(0, externalCallEvents().size)
 	}
 
 	@ParameterizedTest
@@ -98,7 +111,10 @@ class TexasTokenClientTest {
 
 		assertEquals("Texas svarte $status for identity_provider=entra_id target=$target", error.message)
 		assertEquals(null, error.cause)
-		assertEquals(status, diagnostic()["http_status"].asInt())
+		val expectedFailureType = if (status < 500) ExternalFailureType.HTTP_4XX else ExternalFailureType.HTTP_5XX
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_TOKEN, ExternalCallOutcome.FAILURE, expectedFailureType))
+		assertEquals(0.0, registry.externalRetryCount(ExternalApp.TEXAS, expectedFailureType))
+		assertFailureEvent(status, Level.ERROR, expectedFailureType, ExternalOperation.TEXAS_TOKEN)
 		server.verify()
 		assertTokenNotLogged(error)
 	}
@@ -117,10 +133,13 @@ class TexasTokenClientTest {
 
 		assertEquals("Texas svarte $status for identity_provider=entra_id target=$target", error.message)
 		assertEquals(null, error.cause)
-		assertEquals(status, diagnostic()["http_status"].asInt())
-		assertEquals(1, appender.list.count { it.loggerName == TexasRetry::class.java.name })
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.TEXAS, ExternalFailureType.HTTP_5XX))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_TOKEN, ExternalCallOutcome.FAILURE, ExternalFailureType.HTTP_5XX))
+		assertEquals(1, retryEvents().size)
+		val diagnostic = assertFailureEvent(status, Level.ERROR, ExternalFailureType.HTTP_5XX, ExternalOperation.TEXAS_TOKEN)
+		assertEquals(2, diagnostic["attempts"].asInt())
 		server.verify()
-		assertTokenNotLogged()
+		assertTokenNotLogged(error)
 	}
 
 	@Test
@@ -131,10 +150,14 @@ class TexasTokenClientTest {
 		val error = assertFailsWith<TokenServiceUnavailableException> { client.getMachineToken(target) }
 
 		assertEquals(null, error.cause)
-		val diagnostic = assertDiagnostic(null, error)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.TEXAS, ExternalFailureType.TIMEOUT))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_TOKEN, ExternalCallOutcome.FAILURE, ExternalFailureType.TIMEOUT))
+		assertEquals(1, retryEvents().size)
+		val diagnostic = assertFailureEvent(null, Level.ERROR, ExternalFailureType.TIMEOUT, ExternalOperation.TEXAS_TOKEN)
+		assertEquals(2, diagnostic["attempts"].asInt())
 		assertTrue(diagnostic["exception_types"].any { it.asText() == SocketTimeoutException::class.java.name })
 		server.verify()
-		assertTokenNotLogged()
+		assertTokenNotLogged(error)
 	}
 
 	@Test
@@ -146,8 +169,11 @@ class TexasTokenClientTest {
 
 		assertEquals(token, client.getMachineToken(target))
 		server.verify()
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.TEXAS, ExternalFailureType.TIMEOUT))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_TOKEN, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
+		assertEquals(1, retryEvents().size)
+		assertEquals(0, failureEvents().size)
 		assertTokenNotLogged()
-		assertEquals(0, diagnosticEvents().size)
 	}
 
 	@ParameterizedTest
@@ -160,8 +186,7 @@ class TexasTokenClientTest {
 
 		assertFalse(error.message!!.contains(token))
 		assertEquals(null, error.cause)
-		val diagnostic = diagnostic()
-		assertEquals(200, diagnostic["http_status"].asInt())
+		val diagnostic = assertFailureEvent(200, Level.ERROR, ExternalFailureType.UNKNOWN, ExternalOperation.TEXAS_TOKEN)
 		assertTrue(diagnostic["exception_types"].any {
 			if (contentType == "text/plain") it.asText() == "org.springframework.web.client.UnknownContentTypeException"
 			else it.asText() == "tools.jackson.core.exc.StreamReadException"
@@ -177,8 +202,11 @@ class TexasTokenClientTest {
 			.andRespond(withSuccess(body, MediaType.APPLICATION_JSON))
 
 		val error = assertFailsWith<TokenServiceUnavailableException> { client.getMachineToken(target) }
-		assertEquals(0, diagnostic()["exception_types"].size())
+		val diagnostic = assertFailureEvent(200, Level.ERROR, ExternalFailureType.UNKNOWN, ExternalOperation.TEXAS_TOKEN)
+		assertEquals(0, diagnostic["exception_types"].size())
 		assertEquals("Svaret fra Texas manglet access_token for identity_provider=entra_id target=$target", error.message)
+		assertEquals(error.message, diagnostic["reason"].asText())
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_TOKEN, ExternalCallOutcome.FAILURE, ExternalFailureType.UNKNOWN))
 		assertTokenNotLogged(error)
 		server.verify()
 	}
@@ -205,6 +233,7 @@ class TexasTokenClientTest {
 			.andRespond(withSuccess(tokenResponse(), MediaType.APPLICATION_JSON))
 
 		assertEquals(token, client.exchangeUserToken(tokenxTarget, userToken))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_EXCHANGE, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE))
 		server.verify()
 		assertTokenNotLogged()
 	}
@@ -223,9 +252,11 @@ class TexasTokenClientTest {
 
 		assertEquals("Texas svarte $status for identity_provider=tokenx target=$tokenxTarget", error.message)
 		assertEquals(null, error.cause)
-		assertEquals(status, diagnostic()["http_status"].asInt())
+		val expectedFailureType = if (status < 500) ExternalFailureType.HTTP_4XX else ExternalFailureType.HTTP_5XX
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_EXCHANGE, ExternalCallOutcome.FAILURE, expectedFailureType))
+		assertFailureEvent(status, Level.ERROR, expectedFailureType, ExternalOperation.TEXAS_EXCHANGE)
 		server.verify()
-		assertTokenNotLogged()
+		assertTokenNotLogged(error)
 	}
 
 	@Test
@@ -236,9 +267,11 @@ class TexasTokenClientTest {
 		val error = assertFailsWith<TokenServiceUnavailableException> { client.exchangeUserToken(tokenxTarget, userToken) }
 
 		assertFalse(error.message!!.contains(userToken))
-		assertDiagnostic(null, error, "exchange")
+		assertFailureEvent(null, Level.ERROR, ExternalFailureType.TIMEOUT, ExternalOperation.TEXAS_EXCHANGE)
+		assertEquals(1.0, registry.externalRetryCount(ExternalApp.TEXAS, ExternalFailureType.TIMEOUT))
+		assertEquals(1, registry.externalCallCount(ExternalOperation.TEXAS_EXCHANGE, ExternalCallOutcome.FAILURE, ExternalFailureType.TIMEOUT))
 		server.verify()
-		assertTokenNotLogged()
+		assertTokenNotLogged(error)
 	}
 
 	@ParameterizedTest
@@ -255,8 +288,8 @@ class TexasTokenClientTest {
 
 		val error = assertFailsWith<TokenServiceUnavailableException> { client.getMachineToken(target) }
 
-		val diagnostic = diagnostic()
-		assertEquals(200, diagnostic["http_status"].asInt())
+		val expectedFailureType = if (bytesBeforeFailure == 0) ExternalFailureType.CONNECTION else ExternalFailureType.UNKNOWN
+		val diagnostic = assertFailureEvent(200, Level.ERROR, expectedFailureType, ExternalOperation.TEXAS_TOKEN)
 		assertTrue(diagnostic["exception_types"].any { it.asText() == IOException::class.java.name })
 		assertTokenNotLogged(error)
 		server.verify()
@@ -275,7 +308,8 @@ class TexasTokenClientTest {
 
 		val error = assertFailsWith<TokenServiceUnavailableException> { client.exchangeUserToken(tokenxTarget, userToken) }
 
-		val types = diagnostic()["exception_types"].map { it.asText() }
+		val diagnostic = assertFailureEvent(null, Level.ERROR, ExternalFailureType.UNKNOWN, ExternalOperation.TEXAS_EXCHANGE)
+		val types = diagnostic["exception_types"].map { it.asText() }
 		assertEquals(listOf(RestClientException::class.java.name) + List(3) { IllegalStateException::class.java.name }, types)
 		assertEquals(null, error.cause)
 		assertTrue(error.suppressed.isEmpty())
@@ -283,20 +317,29 @@ class TexasTokenClientTest {
 		server.verify()
 	}
 
-	private fun diagnosticEvents() = appender.list.filter { it.loggerName == TexasTokenClient::class.java.name }
+	private fun externalCallEvents() = appender.list.filter { it.loggerName == ExternalCalls::class.java.name }
 
-	private fun diagnostic(): JsonNode = jacksonObjectMapper().readTree(encode(diagnosticEvents().single()))
+	private fun retryEvents() = externalCallEvents().filter { it.keyValuePairs.orEmpty().none { kv -> kv.key == "external_operation" } }
 
-	private fun assertDiagnostic(status: Int?, error: TokenServiceUnavailableException, operation: String = "token"): JsonNode {
-		val event = diagnosticEvents().single()
-		assertEquals(Level.WARN, event.level)
+	private fun failureEvents() = externalCallEvents().filter { it.keyValuePairs.orEmpty().any { kv -> kv.key == "external_operation" } }
+
+	private fun assertFailureEvent(
+		status: Int?,
+		expectedLevel: Level,
+		expectedFailureType: ExternalFailureType,
+		operation: ExternalOperation,
+	): JsonNode {
+		val event = failureEvents().single()
+		assertEquals(expectedLevel, event.level)
 		assertEquals(null, event.throwableProxy)
-		val diagnostic = diagnostic()
+		val diagnostic = jacksonObjectMapper().readTree(encode(event))
+		assertEquals("external_integration", diagnostic["error_category"].asText())
+		assertEquals("texas", diagnostic["external_app"].asText())
+		assertEquals(operation.tag, diagnostic["external_operation"].asText())
+		assertEquals(expectedFailureType.tag, diagnostic["failure_type"].asText())
 		assertEquals(status, diagnostic["http_status"]?.takeUnless { it.isNull }?.asInt())
-		assertEquals(operation, diagnostic["operation"].asText())
-		assertEquals(if (operation == "token") "entra_id" else "tokenx", diagnostic["identity_provider"].asText())
-		assertEquals(if (operation == "token") target else tokenxTarget, diagnostic["target"].asText())
-		assertEquals(error.message, diagnostic["reason"].asText())
+		assertEquals(if (operation == ExternalOperation.TEXAS_TOKEN) "entra_id" else "tokenx", diagnostic["identity_provider"].asText())
+		assertEquals(if (operation == ExternalOperation.TEXAS_TOKEN) target else tokenxTarget, diagnostic["target"].asText())
 		return diagnostic
 	}
 

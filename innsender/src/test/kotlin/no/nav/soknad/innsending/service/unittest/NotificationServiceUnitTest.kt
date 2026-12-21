@@ -20,6 +20,7 @@ import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
 import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
 import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
 import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
+import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import no.nav.soknad.innsending.exceptions.ExceptionHelper
 import no.nav.soknad.innsending.location.UrlHandler
 import no.nav.soknad.innsending.repository.SoknadRepository
@@ -205,12 +206,16 @@ class NotificationServiceUnitTest {
 		try {
 			notificationService.create(soknadDb.innsendingsid)
 			notificationService.close(soknadDb.innsendingsid)
+			every { kafkaPublisher.opprettBrukernotifikasjon(any()) } throws TokenServiceUnavailableException("Texas svarte 503")
+			every { kafkaPublisher.avsluttBrukernotifikasjon(any()) } throws TokenServiceUnavailableException("Texas svarte 503")
+			notificationService.create(soknadDb.innsendingsid)
+			notificationService.close(soknadDb.innsendingsid)
 		} finally {
 			logger.detachAppender(appender)
 		}
 
 		assertEquals(0, appender.list.count { it.level == Level.ERROR })
-		assertEquals(2, appender.list.count { it.level == Level.WARN })
+		assertEquals(4, appender.list.count { it.level == Level.WARN })
 	}
 
 	@Test

@@ -64,7 +64,8 @@ class RestExceptionHandlerTest {
 				jsonPath("$.errorCode") { value("temporarilyUnavailable") }
 			}
 
-		assertTrue(logCaptor.errorLogs.single().contains("Texas svarte 503"))
+		assertTrue(logCaptor.warnLogs.single().contains("Texas svarte 503"))
+		assertTrue(logCaptor.errorLogs.isEmpty())
 	}
 
 	@RestController

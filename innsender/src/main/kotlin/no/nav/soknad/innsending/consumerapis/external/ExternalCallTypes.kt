@@ -1,6 +1,10 @@
 package no.nav.soknad.innsending.consumerapis.external
 
-enum class ExternalApp(val tag: String) {
+enum class ExternalApp(
+	val tag: String,
+	val redactExceptionMessages: Boolean = false,
+	val expectedClientErrors: Set<Int> = DEFAULT_EXPECTED_CLIENT_ERRORS,
+) {
 	PDL("pdl-api"),
 	ARENA("arena-api"),
 	KODEVERK("kodeverk-api"),
@@ -8,7 +12,10 @@ enum class ExternalApp(val tag: String) {
 	SAF_SELVBETJENING("safselvbetjening"),
 	SOKNADSMOTTAKER("soknadsmottaker"),
 	UPLOAD_CONVERT_TO_PDF("upload-convert-to-pdf"),
+	TEXAS("texas", redactExceptionMessages = true, expectedClientErrors = emptySet()),
 }
+
+internal val DEFAULT_EXPECTED_CLIENT_ERRORS = setOf(400, 404, 409, 422)
 
 enum class ExternalOperation(val app: ExternalApp, val tag: String) {
 	PDL_HENT_PERSON(ExternalApp.PDL, "hent-person"),
@@ -25,6 +32,9 @@ enum class ExternalOperation(val app: ExternalApp, val tag: String) {
 	SOKNADSMOTTAKER_AVSLUTT_BRUKERNOTIFIKASJON(ExternalApp.SOKNADSMOTTAKER, "avslutt-brukernotifikasjon"),
 	UPLOAD_CONVERT_TO_PDF_KONVERTER_TIL_PDF(ExternalApp.UPLOAD_CONVERT_TO_PDF, "konverter-til-pdf"),
 	UPLOAD_CONVERT_TO_PDF_MERGE_PDF(ExternalApp.UPLOAD_CONVERT_TO_PDF, "merge-pdf"),
+	TEXAS_TOKEN(ExternalApp.TEXAS, "token"),
+	TEXAS_EXCHANGE(ExternalApp.TEXAS, "exchange"),
+	TEXAS_INTROSPECT(ExternalApp.TEXAS, "introspect"),
 }
 
 enum class ExternalCallOutcome(val tag: String) {
