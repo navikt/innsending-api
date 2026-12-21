@@ -2,7 +2,7 @@
 
 ## Kall mot eksterne applikasjoner
 
-Alle kall mot eksterne applikasjoner går gjennom `ExternalCalls.call` eller `ExternalCalls.callSuspend`, med en verdi fra `ExternalOperation`. Hver operasjon hører til en verdi i `ExternalApp`.
+Alle kall mot eksterne applikasjoner går gjennom `ExternalCalls`, med en verdi fra `ExternalOperation`. Hver operasjon hører til en verdi i `ExternalApp`.
 
 ### Loggfelt
 
@@ -21,7 +21,7 @@ Vi logger ikke response body fra appen, fordi den kan inneholde personopplysning
 
 ### Loggnivå og feilklassifisering
 
-- `ExternalCalls.retrying` logger forsøk som skal prøves på nytt som `WARN`.
+- `ExternalCalls` logger forsøk som skal prøves på nytt som `WARN`.
 - `ExternalCalls` logger et kall vi gir opp som `ERROR`. Når klienten har gjort nye forsøk, pakker den feilen i `ExternalRetriesExhaustedException` så `ExternalCalls` kan sette `attempts`.
 - Statusene 400, 404, 409 og 422 betyr at appen svarte, men ikke hadde data. `ExternalCalls` logger dem som `WARN` med utfallet `client_error`. Det samme gjelder GraphQL-feil der alle kodene er `not_found` eller `bad_request`.
 - En GraphQL-response med `errors` eller uten `data` er et feilet kall.

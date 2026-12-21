@@ -90,19 +90,7 @@ class PdlAPI(
 	suspend fun hentIdenter(ident: String): HentIdenter.Result =
 		execute(ExternalOperation.PDL_HENT_IDENTER, HentIdenter(HentIdenter.Variables(ident)))
 
-	// Sjekkes inne i det målte kallet, så feil i GraphQL-svaret ikke telles som vellykkede kall
 	private suspend fun <T : Any> execute(operation: ExternalOperation, request: GraphQLClientRequest<T>): T =
-		externalCalls.callSuspend(operation) {
-			val response = pdlGraphQLClient.execute(request)
-			val data = response.data
-			val errors = response.errors.orEmpty()
-			if (data == null || errors.isNotEmpty()) {
-				throw ExternalGraphQLErrorException(
-					codes = errors.mapNotNull { it.extensions?.get("code")?.toString() }.distinct(),
-					dataMissing = data == null,
-				)
-			}
-			data
-		}
+		externalCalls.callGraphQL(operation, pdlGraphQLClient, request)
 
 }

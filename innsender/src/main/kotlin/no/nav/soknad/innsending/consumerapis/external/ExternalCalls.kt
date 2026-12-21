@@ -1,5 +1,7 @@
 package no.nav.soknad.innsending.consumerapis.external
 
+import com.expediagroup.graphql.client.spring.GraphQLWebClient
+import com.expediagroup.graphql.client.types.GraphQLClientRequest
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import no.nav.soknad.innsending.exceptions.utils.causeChain
 import no.nav.soknad.innsending.security.MissingUserTokenException
@@ -76,6 +78,23 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		}
 		metrics.observeCall(operation, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE, secondsSince(start))
 		return result
+	}
+
+	suspend fun <T : Any> callGraphQL(
+		operation: ExternalOperation,
+		client: GraphQLWebClient,
+		request: GraphQLClientRequest<T>,
+	): T = callSuspend(operation) {
+		val response = client.execute(request)
+		val data = response.data
+		val errors = response.errors.orEmpty()
+		if (data == null || errors.isNotEmpty()) {
+			throw ExternalGraphQLErrorException(
+				codes = errors.mapNotNull { it.extensions?.get("code")?.toString() }.distinct(),
+				dataMissing = data == null,
+			)
+		}
+		data
 	}
 
 	fun retrying(app: ExternalApp, failure: Throwable) {

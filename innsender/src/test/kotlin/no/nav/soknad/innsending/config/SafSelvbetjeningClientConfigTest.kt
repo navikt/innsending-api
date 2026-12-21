@@ -9,11 +9,18 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.prometheus.metrics.model.registry.PrometheusRegistry
 import kotlinx.coroutines.runBlocking
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallMetrics
+import no.nav.soknad.innsending.consumerapis.external.ExternalCallOutcome
+import no.nav.soknad.innsending.consumerapis.external.ExternalCalls
+import no.nav.soknad.innsending.consumerapis.external.ExternalFailureType
+import no.nav.soknad.innsending.consumerapis.external.ExternalIntegrationException
+import no.nav.soknad.innsending.consumerapis.external.ExternalOperation
+import no.nav.soknad.innsending.consumerapis.external.externalCallCount
 import no.nav.soknad.innsending.consumerapis.saf.SafSelvbetjeningApi
 import no.nav.soknad.innsending.consumerapis.token.AccessTokenProvider
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
-import no.nav.soknad.innsending.exceptions.BackendErrorException
 import no.nav.soknad.innsending.safselvbetjening.generated.HentDokumentOversikt
 import no.nav.soknad.innsending.security.UserTokenSource
 import no.nav.soknad.innsending.security.MissingUserTokenException
@@ -35,6 +42,7 @@ import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.io.ClassPathResource
 import org.springframework.util.unit.DataSize
 import org.springframework.web.reactive.function.client.WebClientResponseException
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -46,6 +54,8 @@ class SafSelvbetjeningClientConfigTest {
 	private val userToken = "synthetic-user-token"
 	private val accessTokenProvider = mockk<AccessTokenProvider>()
 	private val userTokenSource = mockk<UserTokenSource>()
+	private lateinit var registry: PrometheusRegistry
+	private lateinit var externalCalls: ExternalCalls
 	private val logger = LoggerFactory.getLogger(SafSelvbetjeningClientConfig::class.java) as Logger
 	private val responseLogs = CopyOnWriteArrayList<ILoggingEvent>()
 	private val logged = CountDownLatch(1)
@@ -60,6 +70,8 @@ class SafSelvbetjeningClientConfigTest {
 
 	@BeforeEach
 	fun setup() {
+		registry = PrometheusRegistry()
+		externalCalls = ExternalCalls(ExternalCallMetrics(registry))
 		every { userTokenSource.getUserToken() } returns userToken
 		every { accessTokenProvider.exchangeUserToken(target, userToken) } returns "synthetic-token"
 		server.start()
@@ -150,10 +162,15 @@ class SafSelvbetjeningClientConfigTest {
 	fun `a Texas failure stops the call to SAF and the citizen gets an empty list`() {
 		every { accessTokenProvider.exchangeUserToken(any(), any()) } throws TokenServiceUnavailableException("Texas svarte 503")
 
-		val exception = assertThrows(BackendErrorException::class.java) { safSelvbetjeningApi().hentBrukersSakerIArkivet("synthetic-identity") }
+		val exception = assertThrows(TokenServiceUnavailableException::class.java) { safSelvbetjeningApi().hentBrukersSakerIArkivet("synthetic-identity") }
 
-		assertTrue(generateSequence<Throwable>(exception) { it.cause }.any { it is TokenServiceUnavailableException })
 		assertTokenNotInMessages(exception)
+		ExternalFailureType.entries.forEach {
+			assertEquals(
+				0,
+				registry.externalCallCount(ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT, ExternalCallOutcome.FAILURE, it)
+			)
+		}
 		assertEquals(emptyList<Any>(), SafService(safSelvbetjeningApi(), mockk()).hentInnsendteSoknader("synthetic-identity"))
 		server.verify(0, anyRequestedFor(anyUrl()))
 	}
@@ -162,13 +179,84 @@ class SafSelvbetjeningClientConfigTest {
 	fun `a request without a TokenX token is not exchanged and does not reach SAF`() {
 		every { userTokenSource.getUserToken() } returns null
 
-		val exception = assertThrows(BackendErrorException::class.java) { safSelvbetjeningApi().hentBrukersSakerIArkivet("synthetic-identity") }
+		val exception = assertThrows(MissingUserTokenException::class.java) { safSelvbetjeningApi().hentBrukersSakerIArkivet("synthetic-identity") }
 
-		assertTrue(generateSequence<Throwable>(exception) { it.cause }.any { it is MissingUserTokenException })
 		assertTokenNotInMessages(exception)
+		ExternalFailureType.entries.forEach {
+			assertEquals(
+				0,
+				registry.externalCallCount(ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT, ExternalCallOutcome.FAILURE, it)
+			)
+		}
 		assertEquals(emptyList<Any>(), SafService(safSelvbetjeningApi(), mockk()).hentInnsendteSoknader("synthetic-identity"))
 		verify(exactly = 0) { accessTokenProvider.exchangeUserToken(any(), any()) }
 		server.verify(0, anyRequestedFor(anyUrl()))
+	}
+
+	@Test
+	fun `returns an empty list and records success when SAF has no journalposter`() {
+		server.stubFor(post(urlEqualTo("/graphql")).willReturn(okJson(archiveResponse(0))))
+
+		val result = safSelvbetjeningApi().hentBrukersSakerIArkivet("synthetic-identity")
+
+		assertEquals(emptyList<Any>(), result)
+		assertEquals(
+			1,
+			registry.externalCallCount(
+				ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT,
+				ExternalCallOutcome.SUCCESS,
+				ExternalFailureType.NONE,
+			)
+		)
+	}
+
+	@Test
+	fun `throws ExternalIntegrationException without retrying on 503`() {
+		server.stubFor(post(urlEqualTo("/graphql")).willReturn(aResponse().withStatus(503)))
+
+		val exception = assertThrows(ExternalIntegrationException::class.java) {
+			safSelvbetjeningApi().hentBrukersSakerIArkivet("synthetic-identity")
+		}
+
+		assertEquals(ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT, exception.operation)
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.HTTP_5XX, exception.failureType)
+		assertEquals(503, exception.httpStatus)
+		assertEquals(
+			1,
+			registry.externalCallCount(
+				ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT,
+				ExternalCallOutcome.FAILURE,
+				ExternalFailureType.HTTP_5XX,
+			)
+		)
+		server.verify(1, postRequestedFor(urlEqualTo("/graphql")))
+	}
+
+	@Test
+	fun `times out and classifies as timeout without retrying when SAF responds too slowly`() {
+		server.stubFor(
+			post(urlEqualTo("/graphql"))
+				.willReturn(okJson(archiveResponse(1)).withFixedDelay(500))
+		)
+		val api = safSelvbetjeningApi(readTimeout = Duration.ofMillis(150))
+
+		val exception = assertThrows(ExternalIntegrationException::class.java) {
+			api.hentBrukersSakerIArkivet("synthetic-identity")
+		}
+
+		assertEquals(ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT, exception.operation)
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.TIMEOUT, exception.failureType)
+		assertEquals(
+			1,
+			registry.externalCallCount(
+				ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT,
+				ExternalCallOutcome.FAILURE,
+				ExternalFailureType.TIMEOUT,
+			)
+		)
+		server.verify(1, postRequestedFor(urlEqualTo("/graphql")))
 	}
 
 	@ParameterizedTest
@@ -198,7 +286,11 @@ class SafSelvbetjeningClientConfigTest {
 		}
 	}
 
-	private fun safSelvbetjeningApi() = SafSelvbetjeningApi(createClientConfig(RestConfig()).graphQLClient())
+	private fun safSelvbetjeningApi(readTimeout: Duration? = null): SafSelvbetjeningApi {
+		val clientConfig = createClientConfig(RestConfig())
+		val client = if (readTimeout != null) clientConfig.graphQLClient(readTimeout = readTimeout) else clientConfig.graphQLClient()
+		return SafSelvbetjeningApi(client, externalCalls)
+	}
 
 	private fun assertResponseSizeLogged(body: String) {
 		assertTrue(logged.await(5, TimeUnit.SECONDS), "Expected a response-size log")

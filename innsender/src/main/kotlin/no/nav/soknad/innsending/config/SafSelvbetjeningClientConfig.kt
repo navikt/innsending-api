@@ -1,6 +1,9 @@
 package no.nav.soknad.innsending.config
 
 import com.expediagroup.graphql.client.spring.GraphQLWebClient
+import io.netty.channel.ChannelOption
+import io.netty.handler.timeout.ReadTimeoutHandler
+import io.netty.handler.timeout.WriteTimeoutHandler
 import no.nav.soknad.innsending.consumerapis.token.AccessTokenProvider
 import no.nav.soknad.innsending.security.UserTokenSource
 import no.nav.soknad.innsending.security.requireUserToken
@@ -22,6 +25,8 @@ import reactor.core.publisher.SignalType
 import reactor.netty.http.client.HttpClient
 import reactor.netty.http.client.HttpClientRequest
 import reactor.netty.http.client.HttpClientResponse
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -37,12 +42,18 @@ class SafSelvbetjeningClientConfig(
 ) {
 	private val logger = LoggerFactory.getLogger(javaClass)
 
-	@Bean(
-		"safSelvbetjeningGraphQLClient"
-	)
-//	@Scope("prototype")
-//	@Lazy
-	fun graphQLClient() = GraphQLWebClient(
+	private val connectTimeout: Duration = Duration.ofSeconds(10)
+	private val readTimeout: Duration = Duration.ofSeconds(30)
+	private val writeTimeout: Duration = Duration.ofSeconds(30)
+
+	@Bean("safSelvbetjeningGraphQLClient")
+	fun graphQLClient(): GraphQLWebClient = graphQLClient(connectTimeout, readTimeout, writeTimeout)
+
+	internal fun graphQLClient(
+		connectTimeout: Duration = this.connectTimeout,
+		readTimeout: Duration = this.readTimeout,
+		writeTimeout: Duration = this.writeTimeout,
+	) = GraphQLWebClient(
 		url = "${restConfig.safselvbetjeningUrl}/graphql",
 		builder = WebClient.builder()
 			.codecs { it.defaultCodecs().maxInMemorySize(maxResponseSizeBytes()) }
@@ -50,6 +61,12 @@ class SafSelvbetjeningClientConfig(
 			.clientConnector(
 				ReactorClientHttpConnector(
 					HttpClient.create()
+						.option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeout.toMillis().toInt())
+						.responseTimeout(readTimeout)
+						.doOnConnected { conn ->
+							conn.addHandlerLast(ReadTimeoutHandler(readTimeout.toMillis(), TimeUnit.MILLISECONDS))
+							conn.addHandlerLast(WriteTimeoutHandler(writeTimeout.toMillis(), TimeUnit.MILLISECONDS))
+						}
 						.doOnRequest { request: HttpClientRequest, _ ->
 							logger.info("{} {} {}", request.version(), request.method(), request.resourceUrl())
 						}

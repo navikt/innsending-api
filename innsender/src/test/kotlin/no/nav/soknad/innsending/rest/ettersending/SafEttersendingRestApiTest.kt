@@ -560,6 +560,24 @@ class SafEttersendingRestApiTest : ApplicationTest() {
 		assertEquals(29, notification.brukernotifikasjonInfo.antallAktiveDager)
 	}
 
+	@Test
+	fun `SAF 503 still creates a standalone ettersending without retrying`() {
+		val skjemanr = "NAV 02-07.05"
+		wireMock.stubFor(
+			post(urlPathEqualTo("/saf-api/graphql"))
+				.atPriority(1)
+				.willReturn(aResponse().withStatus(503))
+		)
+
+		val created = api.createEttersending(OpprettEttersendingTestBuilder().skjemanr(skjemanr).build())
+			.assertHttpStatus(HttpStatus.CREATED).body
+
+		val stored = api.getSoknadSendinn(created.innsendingsId!!).assertHttpStatus(HttpStatus.OK).body
+		assertEquals(created.innsendingsId, stored.ettersendingsId)
+		wireMock.verify(1, postRequestedFor(urlPathEqualTo("/saf-api/graphql")))
+		awaitNotificationCreated(created.innsendingsId)
+	}
+
 	private fun largeSafResponse(skjemanr: String, archiveReference: String): String {
 		val journalposts = buildList {
 			add(
