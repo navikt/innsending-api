@@ -4,8 +4,16 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.expediagroup.graphql.client.spring.GraphQLWebClient
+import com.expediagroup.graphql.client.types.GraphQLClientError
+import com.expediagroup.graphql.client.types.GraphQLClientRequest
+import com.expediagroup.graphql.client.types.GraphQLClientResponse
 import com.fasterxml.jackson.databind.exc.InvalidFormatException
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
 import io.prometheus.metrics.model.registry.PrometheusRegistry
+import kotlinx.coroutines.runBlocking
 import no.nav.soknad.innsending.consumerapis.token.TokenServiceUnavailableException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -344,6 +352,79 @@ class ExternalCallsTest {
 		assertEquals(1, attempts)
 		assertSame(tokenFailure, exception)
 		assertEquals(emptyList<ILoggingEvent>(), appender.list)
+	}
+
+	@Test
+	fun `callGraphQL returns data and counts success when response has no errors`() = runBlocking {
+		val client = mockk<GraphQLWebClient>()
+		val request = mockk<GraphQLClientRequest<String>>()
+		val response = mockk<GraphQLClientResponse<String>> {
+			every { data } returns "ok"
+			every { errors } returns null
+		}
+		coEvery { client.execute(request) } returns response
+
+		val result = externalCalls.callGraphQL(ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT, client, request)
+
+		assertEquals("ok", result)
+		assertEquals(
+			1,
+			registry.externalCallCount(
+				ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT,
+				ExternalCallOutcome.SUCCESS,
+				ExternalFailureType.NONE,
+			)
+		)
+		assertEquals(emptyList<ILoggingEvent>(), appender.list)
+	}
+
+	@Test
+	fun `callGraphQL fails on GraphQL errors even when data is present and logs only sanitized codes`() = runBlocking {
+		val client = mockk<GraphQLWebClient>()
+		val request = mockk<GraphQLClientRequest<String>>()
+		val error = mockk<GraphQLClientError> {
+			every { extensions } returns mapOf("code" to "server_error")
+			every { message } returns "hemmelig feilmelding"
+		}
+		val response = mockk<GraphQLClientResponse<String>> {
+			every { data } returns "partial"
+			every { errors } returns listOf(error)
+		}
+		coEvery { client.execute(request) } returns response
+
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.callGraphQL(ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT, client, request)
+		}
+
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.GRAPHQL_ERROR, exception.failureType)
+		val cause = exception.cause as ExternalGraphQLErrorException
+		assertEquals(listOf("server_error"), cause.codes)
+		assertFalse(cause.dataMissing)
+		val event = appender.list.single()
+		assertEquals(Level.ERROR, event.level)
+		assertTrue(event.formattedMessage.contains("server_error"))
+		assertFalse(event.formattedMessage.contains("hemmelig feilmelding"))
+	}
+
+	@Test
+	fun `callGraphQL fails when response data is missing without errors`() = runBlocking {
+		val client = mockk<GraphQLWebClient>()
+		val request = mockk<GraphQLClientRequest<String>>()
+		val response = mockk<GraphQLClientResponse<String>> {
+			every { data } returns null
+			every { errors } returns emptyList()
+		}
+		coEvery { client.execute(request) } returns response
+
+		val exception = assertThrows<ExternalIntegrationException> {
+			externalCalls.callGraphQL(ExternalOperation.SAF_SELVBETJENING_HENT_DOKUMENTOVERSIKT, client, request)
+		}
+
+		assertEquals(ExternalCallOutcome.FAILURE, exception.outcome)
+		assertEquals(ExternalFailureType.GRAPHQL_ERROR, exception.failureType)
+		assertTrue((exception.cause as ExternalGraphQLErrorException).dataMissing)
+		assertEquals(Level.ERROR, appender.list.single().level)
 	}
 
 	private fun ILoggingEvent.fields(): Map<String, Any?> = keyValuePairs.orEmpty().associate { it.key to it.value }
