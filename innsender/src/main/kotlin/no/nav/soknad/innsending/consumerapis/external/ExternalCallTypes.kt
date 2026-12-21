@@ -4,6 +4,7 @@ enum class ExternalApp(val tag: String) {
 	PDL("pdl-api"),
 	ARENA("arena-api"),
 	KODEVERK("kodeverk-api"),
+	KONTOREGISTER("sokos-kontoregister-person"),
 }
 
 enum class ExternalOperation(val app: ExternalApp, val tag: String) {
@@ -14,6 +15,7 @@ enum class ExternalOperation(val app: ExternalApp, val tag: String) {
 	ARENA_HENT_AKTIVITETER(ExternalApp.ARENA, "hent-aktiviteter"),
 	ARENA_HENT_AKTIVITETER_DAGLIGREISE(ExternalApp.ARENA, "hent-aktiviteter-dagligreise"),
 	KODEVERK_HENT_BETYDNINGER(ExternalApp.KODEVERK, "hent-betydninger"),
+	KONTOREGISTER_HENT_AKTIV_KONTO(ExternalApp.KONTOREGISTER, "hent-aktiv-konto"),
 }
 
 enum class ExternalCallOutcome(val tag: String) {

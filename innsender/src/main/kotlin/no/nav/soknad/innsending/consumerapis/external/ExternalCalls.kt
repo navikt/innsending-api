@@ -6,6 +6,9 @@ import no.nav.soknad.innsending.security.MissingUserTokenException
 import org.slf4j.LoggerFactory
 import org.slf4j.spi.LoggingEventBuilder
 import org.springframework.stereotype.Component
+import org.springframework.web.client.ResourceAccessException
+import org.springframework.web.client.RestClientResponseException
+import java.time.Duration
 import kotlin.coroutines.cancellation.CancellationException
 
 @Component
@@ -22,6 +25,46 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 		}
 		metrics.observeCall(operation, ExternalCallOutcome.SUCCESS, ExternalFailureType.NONE, secondsSince(start))
 		return result
+	}
+
+	fun <T> callWithRetry(
+		operation: ExternalOperation,
+		retries: Int = 1,
+		wait: Duration = DEFAULT_RETRY_WAIT,
+		block: () -> T,
+	): T {
+		require(retries >= 0) { "retries must be >= 0" }
+		return call(operation) { executeWithRetry(operation.app, retries, wait, block) }
+	}
+
+	private fun <T> executeWithRetry(
+		app: ExternalApp,
+		retries: Int,
+		wait: Duration,
+		block: () -> T,
+	): T {
+		var attempt = 0
+		while (true) {
+			try {
+				return block()
+			} catch (failure: Exception) {
+				if (attempt >= retries) {
+					if (attempt > 0) throw ExternalRetriesExhaustedException(attempt.toLong(), failure)
+					throw failure
+				}
+				if (!isTransientHttpFailure(failure)) throw failure
+				retrying(app, failure)
+				if (wait > Duration.ZERO) {
+					try {
+						Thread.sleep(wait.toMillis())
+					} catch (_: InterruptedException) {
+						Thread.currentThread().interrupt()
+						throw failure
+					}
+				}
+				attempt++
+			}
+		}
 	}
 
 	suspend fun <T> callSuspend(operation: ExternalOperation, block: suspend () -> T): T {
@@ -88,4 +131,13 @@ class ExternalCalls(private val metrics: ExternalCallMetrics) {
 	}
 
 	private fun secondsSince(start: Long): Double = (System.nanoTime() - start) / 1_000_000_000.0
+
+	private fun isTransientHttpFailure(exception: Throwable): Boolean =
+		exception is ResourceAccessException ||
+			(exception is RestClientResponseException && exception.statusCode.value() in TRANSIENT_HTTP_STATUSES)
+
+	private companion object {
+		val DEFAULT_RETRY_WAIT: Duration = Duration.ofMillis(200)
+		val TRANSIENT_HTTP_STATUSES = setOf(502, 503, 504)
+	}
 }
