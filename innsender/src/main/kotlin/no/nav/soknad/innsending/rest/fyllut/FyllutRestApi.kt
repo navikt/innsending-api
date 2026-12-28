@@ -30,6 +30,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RestController
 import java.net.URI
 import java.util.UUID
+import no.nav.soknad.innsending.service.EttersendingsId
 
 @RestController
 @RequiresCitizen
@@ -265,25 +266,8 @@ class FyllutRestApi(
 
 		combinedLogger.log("$innsendingsIdStr: Kall fra FyllUt for sende inn søknad", "loggedIn: $brukerId / affected: ${affectedUser?.id ?: "null"}")
 
-		val soknad = soknadService.hentSoknad(innsendingsIdStr)
-		validerSoknadsTilgang(soknad)
+		val (submissionSummary, ettersendingsId) = validateAndPreSubmit(innsendingsIdStr, submitApplicationRequest, affectedUser)
 
-		if (soknad.erEttersending) {
-			// Denne funksjonen støtter ikke innsending av ettersendinger fra FyllUt pga logikk rundt dummy-hoveddokument
-			// og at det må sjekkes om ettersendingssøknaden har endringer som kan sendes inn.
-			// Derfor må ettersendingssøknader fremdeles sendes inn fra SendInnFrontend.
-			return ResponseEntity(HttpStatus.NOT_IMPLEMENTED)
-		}
-
-		val (submissionSummary, ettersendingsId) = innsendingService.preSubmitApplication(
-			soknad,
-			submitApplicationRequest.mainDocument,
-			submitApplicationRequest.mainDocumentAlt,
-			submitApplicationRequest.attachments.sanitize(),
-			submitApplicationRequest.avsender,
-			affectedUser,
-			submitApplicationRequest.grantUserDigitalAccess,
-		)
 		innsendingService.sendInnForArkivering(innsendingsIdStr)
 
 		notificationService.close(innsendingsIdStr)
@@ -295,6 +279,28 @@ class FyllutRestApi(
 		}
 
 		return ResponseEntity.ok(submissionSummary)
+	}
+
+	private fun validateAndPreSubmit(innsendingsIdStr: String, submitApplicationRequest: SubmitApplicationRequest, affectedUser: BrukerDto?): Pair<ApplicationSubmissionResponse, EttersendingsId?> {
+		val soknad = soknadService.hentSoknad(innsendingsIdStr)
+		validerSoknadsTilgang(soknad)
+
+		if (soknad.erEttersending) {
+			// Denne funksjonen støtter ikke innsending av ettersendinger fra FyllUt pga logikk rundt dummy-hoveddokument
+			// og at det må sjekkes om ettersendingssøknaden har endringer som kan sendes inn.
+			// Derfor må ettersendingssøknader fremdeles sendes inn fra SendInnFrontend.
+			throw NotImplementedError(message = "Ettersendingssøknader må sendes inn fra SendInnFrontend")
+		}
+
+		return innsendingService.preSubmitApplication(
+			soknad,
+			submitApplicationRequest.mainDocument,
+			submitApplicationRequest.mainDocumentAlt,
+			submitApplicationRequest.attachments.sanitize(),
+			submitApplicationRequest.avsender,
+			affectedUser,
+			submitApplicationRequest.grantUserDigitalAccess,
+		)
 	}
 
 	private fun validerSoknadsTilgang(dokumentSoknadDto: DokumentSoknadDto) {
