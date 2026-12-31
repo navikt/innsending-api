@@ -1,0 +1,57 @@
+# Shared Nais settings imported by application-dev.yml and application-prod.yml.
+# Keep keys that differ between dev and prod in those files, because spring.config.import overrides the importing file.
+spring:
+  flyway:
+    validate-on-migrate: true
+    validate-migration-naming: true
+    out-of-order: false
+  datasource:
+    url: jdbc:postgresql://${DATABASE_HOST}:${DATABASE_PORT}/${DATABASE_DATABASE}?user=${DATABASE_USERNAME}&password=${DATABASE_PASSWORD}
+    hikari:
+      connection-timeout: 20000
+      max-lifetime: 50001
+      validation-timeout: 20000
+      leak-detection-threshold: 50000
+
+status_log_url: ${STATUS_LOG_URL}
+fil-konvertering_url: ${KONVERTERING_TIL_PDF_URL}
+bidrag_applikasjon: ${BIDRAG_APPLIKASJON}
+
+texas:
+  token-endpoint: ${NAIS_TOKEN_ENDPOINT}
+  exchange-endpoint: ${NAIS_TOKEN_EXCHANGE_ENDPOINT}
+  introspection-endpoint: ${NAIS_TOKEN_INTROSPECTION_ENDPOINT}
+  incoming:
+    issuer:
+      tokenx: ${TOKEN_X_ISSUER}
+      azure: ${AZURE_OPENID_CONFIG_ISSUER}
+  target:
+    soknadsmottaker: ${SOKNADSMOTTAKER_SCOPE}
+    kodeverk: ${KODEVERK_SCOPE}
+    saf: ${SAF_SCOPE}
+    pdl: ${PDL_TOKEN_X_AUDIENCE}
+    safselvbetjening: ${SAFSELVBETJENING_TOKEN_X_AUDIENCE}
+    arena: ${ARENA_TOKEN_X_AUDIENCE}
+    kontoregister: ${KONTOREGISTER_TOKEN_X_AUDIENCE}
+
+restconfig:
+  maxFileSize: ${MAX_FILE_SIZE}
+  maxFileSizeSum: ${MAX_FILE_SIZE_SUM}
+  maxNumberOfPages: ${MAX_NUMBER_OF_PAGES}
+  soknadsMottakerHost: ${SOKNADSMOTTAKER_HOST}
+  sendInnUrl: ${SEND_INN_URL}
+  fyllUtUrl: ${FYLL_UT_URL}
+  clientId: ${AZURE_APP_CLIENT_ID}
+  clientSecret: ${AZURE_APP_CLIENT_SECRET}
+  pdlScope: ${PDL_SCOPE}
+  pdlUrl: ${PDL_URL}
+  safselvbetjeningUrl: ${SAFSELVBETJENING_URL}
+  safUrl: ${SAF_URL}
+  azureUrl: ${AZURE_OPENID_CONFIG_TOKEN_ENDPOINT}
+  antivirusUrl: ${ANTIVIRUS_URL}
+  arenaUrl: ${ARENA_URL}
+  kodeverkUrl: ${KODEVERK_URL}
+  kontoregisterUrl: ${KONTOREGISTER_URL}
+
+brukernotifikasjonconfig:
+  publisereEndringer: ${PUBLISERE_BRUKERNOTIFIKASJONER}

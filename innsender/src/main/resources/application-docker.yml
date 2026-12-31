@@ -1,0 +1,30 @@
+spring:
+  codec:
+    max-in-memory-size: 104857600
+  datasource:
+    url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:postgres}?user=${DATABASE_USERNAME:postgres}&password=${DATABASE_PASSWORD:postgres}
+
+personident:
+  allow-synthetic: true
+
+restconfig:
+  soknadsMottakerHost: http://localhost:9043/soknadsmottaker-api
+  sendInnUrl: http://localhost:3100/sendinn
+  sendinn:
+    urls:
+      default: http://localhost:3100/sendinn
+  fyllUtUrl: http://localhost:3001/fyllut
+  fyllut:
+    urls:
+      default: http://localhost:3001/fyllut
+  clientId: clientId
+  clientSecret: clientSecret
+  pdlScope: api://dev-fss.pdl.pdl-api/.default
+  pdlUrl: http://localhost:9043/pdl-api
+  safselvbetjeningUrl: http://localhost:9043/safselvbetjening-api
+  safUrl: http://localhost:9043/saf-api
+  azureUrl: http://localhost:9043/azure-api
+  antivirusUrl: http://localhost:9043/antivirus
+  arenaUrl: http://localhost:9043/arena-api
+  kodeverkUrl: https://kodeverk-api.nav.no
+  kontoregisterUrl: http://localhost:9043/kontoregister-api

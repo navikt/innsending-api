@@ -1,0 +1,27 @@
+spring:
+  config:
+    import: classpath:application-nais.yml
+  datasource:
+    hikari:
+      maximum-pool-size: 3
+
+personident:
+  allow-synthetic: true
+
+restconfig:
+  sendinn:
+    urls:
+      preprodIntern: https://www.intern.dev.nav.no/sendinn
+      preprodAltIntern: https://www.intern.dev.nav.no/sendinn-alt
+      preprodAnsatt: https://www.ansatt.dev.nav.no/sendinn
+      preprodAltAnsatt: https://www.ansatt.dev.nav.no/sendinn-alt
+      delingslenke: https://www.ansatt.dev.nav.no/sendinn-delingslenke
+      default: ${SEND_INN_URL:http://localhost:3100/sendinn}
+  fyllut:
+    urls:
+      preprodIntern: https://fyllut-preprod.intern.dev.nav.no/fyllut
+      preprodAltIntern: https://fyllut-preprod-alt.intern.dev.nav.no/fyllut
+      preprodAnsatt: https://fyllut-preprod.ansatt.dev.nav.no/fyllut
+      preprodAltAnsatt: https://fyllut-preprod-alt.ansatt.dev.nav.no/fyllut
+      delingslenke: https://skjemadelingslenke.ekstern.dev.nav.no/fyllut
+      default: ${FYLL_UT_URL:http://localhost:3001/fyllut}

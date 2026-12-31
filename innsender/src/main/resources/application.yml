@@ -5,15 +5,6 @@ server:
     max-http-form-post-size: 300MB
     max-swallow-size: 300MB
 
-defaultMaxFileSize: 150
-defaultMaxFileSizeSum: 300
-
-restconfig:
-  safMaxInMemorySize: ${SAF_MAX_IN_MEMORY_SIZE:4MB}
-
-tempFailedApplications: ${FAILED_APPLICATIONS_KLAR_FOR_INNSENDING:""}
-
-
 spring:
   application:
     name: innsending-api
@@ -22,6 +13,7 @@ spring:
   jpa:
     open-in-view: false
   flyway:
+    enabled: true
     postgresql:
       transactional-lock: false
 
@@ -29,42 +21,49 @@ management:
   endpoint:
     health:
       show-details: always
-  endpoints.web:
-    exposure:
-      include: info, health, metrics, refresh, prometheus
-    base-path: "/internal"
+  endpoints:
+    web:
+      exposure:
+        include: info, health, metrics, prometheus
+      base-path: "/internal"
   metrics:
     tags:
       application: innsending-api
-    export:
-      prometheus:
-        enabled: true
 
-cron:
-  startSlettGamleIkkeInnsendteSoknader: 0 5 0 * * *
-  slettEldreEnn: 56 # 8 uker
-  startSlettInnsendteSoknader: 0 0 5 * * *
-  slettInnsendtEldreEnn: 21 # 3 uker
-  sletteVindu: 200
-  maxAntallSoknader: 10000
-  startSlettPermanentIkkeInnsendteSoknader: 0 0 3 * * *
-  # Slett permanent alle søknader opprettet for mer enn 6 måneder siden ( som er ca 366/2=183 dager )
-  slettPermanentEldreEnn: 183
-  # Kjører hvert 10. minutt
-  runVerifyArchivedApplications: 0 0,10,20,30,40,50 * * * *
-  runOnceAtSpecificTime: 0 0 11 7 4 *
-  nologinDeleteUnsubmittedCron: 0 30 1 * * *
-  nologinDeleteUnsubmittedOlderThanDays: 2
+restconfig:
+  maxFileSize: 150
+  maxFileSizeSum: 300
+  maxNumberOfPages: 200
+  filesInOneRequestToFilestorage: 10
+  safMaxInMemorySize: ${SAF_MAX_IN_MEMORY_SIZE:4MB}
 
+brukernotifikasjonconfig:
+  publisereEndringer: true
+
+tempFailedApplications: ${FAILED_APPLICATIONS_KLAR_FOR_INNSENDING:""}
+status_log_url: "https://logs.adeo.no"
+fil-konvertering_url: http://${GOTENBERG_HOST:localhost}:${GOTENBERG_PORT:3050}
 bidrag_applikasjon: 1
 
 personident:
   allow-synthetic: false
 
-ettersendingsfrist: 14
+cron:
+  startSlettGamleIkkeInnsendteSoknader: 0 5 0 * * *
+  startSlettInnsendteSoknader: 0 0 5 * * *
+  slettInnsendtEldreEnn: 21
+  sletteVindu: 200
+  maxAntallSoknader: 10000
+  startSlettPermanentIkkeInnsendteSoknader: 0 0 3 * * *
+  slettPermanentEldreEnn: 183
+  runVerifyArchivedApplications: 0 0,10,20,30,40,50 * * * *
+  runOnceAtSpecificTime: 0 0 11 7 4 *
+  nologinDeleteUnsubmittedCron: 0 30 1 * * *
+  nologinDeleteUnsubmittedOlderThanDays: 2
 
 verifyArchivedApplications:
   offsetMinutes: 95
+
 checkNotSentInApplications:
   offsetMinutes: 5
 
@@ -82,249 +81,6 @@ kafka:
   topics:
     arkiveringstilbakemeldingTopic: ${KAFKA_ARKIVERINGSTILBAKEMELDING_TOPIC}
 
-fil-konvertering_url: http://${GOTENBERG_HOST:localhost}:${GOTENBERG_PORT:3050}
-
 gcp:
   buckets:
     fillagerBucketNavn: ${FILE_STORAGE_BUCKET_NAME:innsending-api-file-storage-local}
-
----
-spring:
-  config:
-    activate:
-      on-profile: local | docker
-
-  application:
-    name: innsending-api
-
-  codec:
-    max-in-memory-size: 104857600
-
-  flyway:
-    enabled: true
-
-  datasource:
-    url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:postgres}?user=${DATABASE_USERNAME:postgres}&password=${DATABASE_PASSWORD:postgres}
-
-personident:
-  allow-synthetic: true
-
-status_log_url: "https://logs.adeo.no"
-
-restconfig:
-  version: 1.0
-  maxFileSize: ${defaultMaxFileSize}
-  maxFileSizeSum: ${defaultMaxFileSizeSum}
-  maxNumberOfPages: 200
-  filesInOneRequestToFilestorage: 10
-  soknadsMottakerHost: http://localhost:9043/soknadsmottaker-api
-  soknadsMottakerEndpoint: /save
-  sendInnUrl: http://localhost:3100/sendinn
-  sendinn:
-    urls:
-      default: http://localhost:3100/sendinn
-  fyllUtUrl: http://localhost:3001/fyllut
-  fyllut:
-    urls:
-      default: http://localhost:3001/fyllut
-  clientId: clientId
-  clientSecret: clientSecret
-  pdlScope: api://dev-fss.pdl.pdl-api/.default
-  pdlUrl: http://localhost:9043/pdl-api
-  safselvbetjeningUrl: http://localhost:9043/safselvbetjening-api
-  safUrl: http://localhost:9043/saf-api
-  azureUrl: http://localhost:9043/azure-api
-  antivirusUrl: http://localhost:9043/antivirus
-  arenaUrl: http://localhost:9043/arena-api
-  kodeverkUrl: https://kodeverk-api.nav.no
-  kontoregisterUrl: http://localhost:9043/kontoregister-api
-
-brukernotifikasjonconfig:
-  publisereEndringer: true
-
----
-spring:
-  config:
-    activate:
-      on-profile: endtoend
-
-  flyway:
-    enabled: true
-
-  datasource:
-    url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:postgres}?user=${DATABASE_USERNAME:postgres}&password=${DATABASE_PASSWORD:postgres}
-
-personident:
-  allow-synthetic: true
-
-status_log_url: "https://logs.adeo.no"
-fil-konvertering_url: ${KONVERTERING_TIL_PDF_URL}
-
-restconfig:
-  version: 1.0
-  maxFileSize: ${defaultMaxFileSize}
-  maxFileSizeSum: ${defaultMaxFileSizeSum}
-  maxNumberOfPages: 200
-  filesInOneRequestToFilestorage: 10
-  soknadsMottakerHost: ${SOKNADSMOTTAKER_HOST}
-  soknadsMottakerEndpoint: /save
-  sendInnUrl: http://localhost:3100/sendinn
-  sendinn:
-    urls:
-      default: http://localhost:3100/sendinn
-  fyllUtUrl: http://localhost:3001/fyllut
-  fyllut:
-    urls:
-      default: http://localhost:3001/fyllut
-  clientId: ${AZURE_APP_CLIENT_ID}
-  clientSecret: ${AZURE_APP_CLIENT_SECRET}
-  pdlScope: ${PDL_SCOPE:api://dev-fss.pdl.pdl-api/.default}
-  pdlUrl: ${PDL_URL:http://pdl.no}
-  safselvbetjeningUrl: ${SAFSELVBETJENING_URL}
-  safUrl: ${SAF_URL}
-  azureUrl: ${AZURE_OPENID_CONFIG_TOKEN_ENDPOINT}
-  antivirusUrl: http://localhost:9043/antivirus
-  arenaUrl: ${ARENA_URL:http://arena.no}
-  kodeverkUrl: ${KODEVERK_URL:http://kodeverk.no}
-  kontoregisterUrl: ${KONTOREGISTER_URL:http://kontoregister.no}
-
-brukernotifikasjonconfig:
-  publisereEndringer: true
-
-kafka:
-  applicationId: innsending-api-end-to-end
-  brokers: ${KAFKA_BROKERS:http://localhost:9092}
-  security:
-    enabled: FALSE
-
----
-# Validerer innkommende token i e2e-testene i archiving-infrastructure med Texas. Brukes sammen med endtoend.
-# Systemtestene starter Texas og mock-oauth2-server i Docker-nettverket og setter variablene under (#461).
-spring:
-  config:
-    activate:
-      on-profile: endtoend-auth
-
-texas:
-  introspection-endpoint: ${NAIS_TOKEN_INTROSPECTION_ENDPOINT}
-  incoming:
-    issuer:
-      tokenx: ${TOKEN_X_ISSUER}
-      azure: ${AZURE_OPENID_CONFIG_ISSUER}
-
----
-spring:
-  config:
-    activate:
-      on-profile: dev | prod | gcp
-
-  application:
-    name: innsending-api
-
-  flyway:
-    enabled: true
-    validateOnMigrate: true
-    validateMigrationNaming: true
-    outOfOrder: false
-
-  datasource:
-    url: jdbc:postgresql://${DATABASE_HOST}:${DATABASE_PORT}/${DATABASE_DATABASE}?user=${DATABASE_USERNAME}&password=${DATABASE_PASSWORD}
-    hikari:
-      maximum-pool-size: 12
-      connection-timeout: 20000
-      max-lifetime: 50001
-      validationTimeout: 20000
-      leak-detection-threshold: 50000
-    dbcp2:
-      test-on-borrow: true
-      validation-query: "SELECT 1"
-
-status_log_url: ${STATUS_LOG_URL}
-
-fil-konvertering_url: ${KONVERTERING_TIL_PDF_URL}
-
-bidrag_applikasjon: ${BIDRAG_APPLIKASJON}
-
-# Token fra Texas-sidecaren. Target er samme scope eller TokenX-audience som før
-texas:
-  token-endpoint: ${NAIS_TOKEN_ENDPOINT}
-  exchange-endpoint: ${NAIS_TOKEN_EXCHANGE_ENDPOINT}
-  introspection-endpoint: ${NAIS_TOKEN_INTROSPECTION_ENDPOINT}
-  # Texas validerer innkommende token. Utsteder velges ut fra iss i tokenet, så hver forespørsel gir ett kall til Texas
-  incoming:
-    issuer:
-      tokenx: ${TOKEN_X_ISSUER}
-      azure: ${AZURE_OPENID_CONFIG_ISSUER}
-  target:
-    soknadsmottaker: ${SOKNADSMOTTAKER_SCOPE}
-    kodeverk: ${KODEVERK_SCOPE}
-    saf: ${SAF_SCOPE}
-    pdl: ${PDL_TOKEN_X_AUDIENCE}
-    safselvbetjening: ${SAFSELVBETJENING_TOKEN_X_AUDIENCE}
-    arena: ${ARENA_TOKEN_X_AUDIENCE}
-    kontoregister: ${KONTOREGISTER_TOKEN_X_AUDIENCE}
-
-restconfig:
-  version: ${APP_VERSION}
-  maxFileSize: ${MAX_FILE_SIZE}
-  maxFileSizeSum: ${MAX_FILE_SIZE_SUM}
-  maxNumberOfPages: ${MAX_NUMBER_OF_PAGES}
-  filesInOneRequestToFilestorage: 10
-  soknadsMottakerHost: ${SOKNADSMOTTAKER_HOST}
-  soknadsMottakerEndpoint: ${SOKNADSMOTTAKER_ENDPOINT}
-  sendInnUrl: ${SEND_INN_URL}
-  sendinn:
-    urls:
-      default: ${SEND_INN_URL}
-  fyllUtUrl: ${FYLL_UT_URL}
-  fyllut:
-    urls:
-      default: ${FYLL_UT_URL}
-  clientId: ${AZURE_APP_CLIENT_ID}
-  clientSecret: ${AZURE_APP_CLIENT_SECRET}
-  pdlScope: ${PDL_SCOPE}
-  pdlUrl: ${PDL_URL}
-  safselvbetjeningUrl: ${SAFSELVBETJENING_URL}
-  safUrl: ${SAF_URL}
-  azureUrl: ${AZURE_OPENID_CONFIG_TOKEN_ENDPOINT}
-  antivirusUrl: ${ANTIVIRUS_URL}
-  arenaUrl: ${ARENA_URL}
-  kodeverkUrl: ${KODEVERK_URL}
-  kontoregisterUrl: ${KONTOREGISTER_URL}
-
-
-brukernotifikasjonconfig:
-  publisereEndringer: ${PUBLISERE_BRUKERNOTIFIKASJONER}
-
-ettersendingsfrist: ${ETTERSENDINGSFRIST}
-
----
-spring:
-  config:
-    activate:
-      on-profile: test | dev
-
-  datasource:
-    hikari:
-      maximum-pool-size: 3
-
-personident:
-  allow-synthetic: true
-
-restconfig:
-  sendinn:
-    urls:
-      preprodIntern: https://www.intern.dev.nav.no/sendinn
-      preprodAltIntern: https://www.intern.dev.nav.no/sendinn-alt
-      preprodAnsatt: https://www.ansatt.dev.nav.no/sendinn
-      preprodAltAnsatt: https://www.ansatt.dev.nav.no/sendinn-alt
-      delingslenke: https://www.ansatt.dev.nav.no/sendinn-delingslenke
-      default: ${SEND_INN_URL:http://localhost:3100/sendinn}
-  fyllut:
-    urls:
-      preprodIntern: https://fyllut-preprod.intern.dev.nav.no/fyllut
-      preprodAltIntern: https://fyllut-preprod-alt.intern.dev.nav.no/fyllut
-      preprodAnsatt: https://fyllut-preprod.ansatt.dev.nav.no/fyllut
-      preprodAltAnsatt: https://fyllut-preprod-alt.ansatt.dev.nav.no/fyllut
-      delingslenke: https://skjemadelingslenke.ekstern.dev.nav.no/fyllut
-      default: ${FYLL_UT_URL:http://localhost:3001/fyllut}
