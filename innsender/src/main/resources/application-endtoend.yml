@@ -1,0 +1,36 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:postgres}?user=${DATABASE_USERNAME:postgres}&password=${DATABASE_PASSWORD:postgres}
+
+personident:
+  allow-synthetic: true
+
+fil-konvertering_url: ${KONVERTERING_TIL_PDF_URL}
+
+restconfig:
+  soknadsMottakerHost: ${SOKNADSMOTTAKER_HOST}
+  sendInnUrl: http://localhost:3100/sendinn
+  sendinn:
+    urls:
+      default: http://localhost:3100/sendinn
+  fyllUtUrl: http://localhost:3001/fyllut
+  fyllut:
+    urls:
+      default: http://localhost:3001/fyllut
+  clientId: ${AZURE_APP_CLIENT_ID}
+  clientSecret: ${AZURE_APP_CLIENT_SECRET}
+  pdlScope: ${PDL_SCOPE:api://dev-fss.pdl.pdl-api/.default}
+  pdlUrl: ${PDL_URL:http://pdl.no}
+  safselvbetjeningUrl: ${SAFSELVBETJENING_URL}
+  safUrl: ${SAF_URL}
+  azureUrl: ${AZURE_OPENID_CONFIG_TOKEN_ENDPOINT}
+  antivirusUrl: http://localhost:9043/antivirus
+  arenaUrl: ${ARENA_URL:http://arena.no}
+  kodeverkUrl: ${KODEVERK_URL:http://kodeverk.no}
+  kontoregisterUrl: ${KONTOREGISTER_URL:http://kontoregister.no}
+
+kafka:
+  applicationId: innsending-api-end-to-end
+  brokers: ${KAFKA_BROKERS:http://localhost:9092}
+  security:
+    enabled: FALSE

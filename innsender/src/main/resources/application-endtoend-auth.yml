@@ -1,0 +1,7 @@
+# Activated alongside the endtoend profile by system tests in archiving-infrastructure, which start Texas and mock-oauth2-server.
+texas:
+  introspection-endpoint: ${NAIS_TOKEN_INTROSPECTION_ENDPOINT}
+  incoming:
+    issuer:
+      tokenx: ${TOKEN_X_ISSUER}
+      azure: ${AZURE_OPENID_CONFIG_ISSUER}

@@ -9,9 +9,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.boot.env.YamlPropertySourceLoader
+import org.springframework.boot.bootstrap.DefaultBootstrapContext
+import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor
 import org.springframework.core.env.StandardEnvironment
-import org.springframework.core.io.ClassPathResource
+import org.springframework.core.io.DefaultResourceLoader
 
 class PersonIdentValidatorTest {
 
@@ -130,21 +131,14 @@ class PersonIdentValidatorTest {
 		assertEquals(true, resolveAllowSyntheticForProfile("dev"))
 		assertEquals(true, resolveAllowSyntheticForProfile("test"))
 		assertEquals(true, resolveAllowSyntheticForProfile("local"))
+		assertEquals(true, resolveAllowSyntheticForProfile("docker"))
 		assertEquals(true, resolveAllowSyntheticForProfile("endtoend"))
 	}
 
 	private fun resolveAllowSyntheticForProfile(profile: String): Boolean {
-		val loader = YamlPropertySourceLoader()
-		val sources = loader.load("application", ClassPathResource("application.yml"))
 		val env = StandardEnvironment()
 		env.setActiveProfiles(profile)
-		// Apply matching documents in declaration order so later profile-specific sections override defaults.
-		sources.forEach { source ->
-			val activation = source.getProperty("spring.config.activate.on-profile") as? String
-			if (activation == null || env.acceptsProfiles(org.springframework.core.env.Profiles.of(activation))) {
-				env.propertySources.addFirst(source)
-			}
-		}
+		ConfigDataEnvironmentPostProcessor.applyTo(env, DefaultResourceLoader(), DefaultBootstrapContext(), listOf(profile))
 		return env.getRequiredProperty("personident.allow-synthetic", Boolean::class.java)
 	}
 }

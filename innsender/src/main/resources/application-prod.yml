@@ -1,0 +1,14 @@
+spring:
+  config:
+    import: classpath:application-nais.yml
+  datasource:
+    hikari:
+      maximum-pool-size: 12
+
+restconfig:
+  sendinn:
+    urls:
+      default: ${SEND_INN_URL}
+  fyllut:
+    urls:
+      default: ${FYLL_UT_URL}

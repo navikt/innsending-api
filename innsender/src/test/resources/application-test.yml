@@ -1,52 +1,26 @@
 server:
-  port: 9064
-  max-http-request-header-size: 32KB
   tomcat:
     max-http-form-post-size: 50MB
 
+# StartDb supplies the embedded Postgres DataSource for this profile, so spring.datasource.url is omitted.
 spring:
-  config:
-    activate:
-      on-profile: test
-  application:
-    name: innsending-api
-  jackson:
-    default-property-inclusion: non_null
   jpa:
-    open-in-view: false
     hibernate:
       ddl-auto: none
-  datasource:
-    url: jdbc:postgresql://localhost:5432/postgres?user=postgres&password=postgres
   flyway:
-    enabled: true
-    outOfOrder: false
+    out-of-order: false
     table: schema_version
-    validateOnMigrate: true
-    validateMigrationNaming: true
+    validate-on-migrate: true
+    validate-migration-naming: true
 
-bidrag_applikasjon: 1
-
-management:
-  endpoint:
-  health:
-  show-details: always
-  endpoints.web:
-  exposure:
-  include: info, health, metrics, refresh, prometheus
-  base-path: "/internal"
-  metrics:
-  export:
-  prometheus:
-  enabled: true
+personident:
+  allow-synthetic: true
 
 kafka:
   applicationId: testApplicationId
   brokers: localhost:29092
   security:
     enabled: FALSE
-    protocol: SSL
-    keyStoreType: PKCS12
     keyStorePath: dummy
     keyStorePassword: dummy
     trustStorePath: dummy
@@ -55,15 +29,27 @@ kafka:
     arkiveringstilbakemeldingTopic: team-soknad.privat-soknadinnsending-arkiveringstilbakemeldinger-v1-dev
 
 restconfig:
-  version: 1.0
   maxFileSize: 15
   maxFileSizeSum: 45
-  maxNumberOfPages: 200
-  filesInOneRequestToFilestorage: 10
   soknadsMottakerHost: http://localhost:${wiremock.server.port}/soknadsmottaker-api
-  soknadsMottakerEndpoint: /save
   sendInnUrl: http://localhost:3100/sendinn
+  sendinn:
+    urls:
+      preprodIntern: https://www.intern.dev.nav.no/sendinn
+      preprodAltIntern: https://www.intern.dev.nav.no/sendinn-alt
+      preprodAnsatt: https://www.ansatt.dev.nav.no/sendinn
+      preprodAltAnsatt: https://www.ansatt.dev.nav.no/sendinn-alt
+      delingslenke: https://www.ansatt.dev.nav.no/sendinn-delingslenke
+      default: ${SEND_INN_URL:http://localhost:3100/sendinn}
   fyllUtUrl: http://localhost:3001/fyllut
+  fyllut:
+    urls:
+      preprodIntern: https://fyllut-preprod.intern.dev.nav.no/fyllut
+      preprodAltIntern: https://fyllut-preprod-alt.intern.dev.nav.no/fyllut
+      preprodAnsatt: https://fyllut-preprod.ansatt.dev.nav.no/fyllut
+      preprodAltAnsatt: https://fyllut-preprod-alt.ansatt.dev.nav.no/fyllut
+      delingslenke: https://skjemadelingslenke.ekstern.dev.nav.no/fyllut
+      default: ${FYLL_UT_URL:http://localhost:3001/fyllut}
   clientId: clientId
   clientSecret: clientSecret
   pdlScope: api://dev-fss.pdl.pdl-api/.default
@@ -76,31 +62,23 @@ restconfig:
   kodeverkUrl: http://localhost:${wiremock.server.port}/kodeverk-api
   kontoregisterUrl: http://localhost:${wiremock.server.port}/kontoregister-api
 
-brukernotifikasjonconfig:
-  publisereEndringer: true
-
-ettersendingsfrist: 14
-
 # The fake-gcs container is shared by every Spring context in the JVM. A new bucket per context keeps their files apart.
 # random.uuid gives a new value on every lookup, so read the name only through CloudStorageConfig.
 gcp:
   buckets:
     fillagerBucketNavn: innsending-test-${random.uuid}
 
-# Testene sjekker antall forsøk, ikke ventetiden mellom dem. Produksjon bruker standardverdiene i @Retryable.
+# Tests assert retry counts, not backoff delays. Production uses the defaults defined in code.
 retry:
   soknadsmottaker:
     delay-ms: 1
   brukernotifikasjon:
     delay-ms: 1
 
-status_log_url: "https://logs.adeo.no"
-
 texas:
   token-endpoint: http://localhost:${wiremock.server.port}/texas/api/v1/token
   exchange-endpoint: http://localhost:${wiremock.server.port}/texas/api/v1/token/exchange
   introspection-endpoint: http://localhost:${wiremock.server.port}/texas/api/v1/introspect
-  # Validert av FakeTokenIntrospector, som følger reglene til Texas mot MockOAuth2Server
   incoming:
     issuer:
       tokenx: http://localhost:${mock-oauth2-server.port}/tokenx
@@ -110,15 +88,7 @@ texas:
     pdl: dev-fss:pdl:pdl-api
     safselvbetjening: dev-fss:teamdokumenthandtering:safselvbetjening
 
-wiremock:
-  reset-mappings-after-each-test: true
-  server:
-    port: 0 # random port
-
-
-# Audience FakeTokenIntrospector godtar, som klient-ID-en Texas sjekker mot i dev og prod
 fake-texas:
   audience:
     tokenx: aud-localhost
     azure: aud-localhost-azure
-
